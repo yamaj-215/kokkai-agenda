@@ -1,0 +1,5 @@
+CLAUDE.local.md
+.private/
+data/raw/
+data/interim/
+.env
