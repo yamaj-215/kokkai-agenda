@@ -1,6 +1,6 @@
 # 個別論点の候補。docs/design.md 3章の選び方で選んだ。
 # status は candidate（候補）、approved（採用）、rejected（不採用）のどれか。
-# wiki_articles には現在の記事名と転送元を並べる。wiki_created は先頭の記事の初版の日付（2026-11-11に確認）。
+# wiki_articles には現在の記事名と転送元を並べる。wiki_created は先頭の記事の初版の日付（2026-11-11に確認）。履歴が別のページに分離されている記事は、分離先の初版の日付。
 # validation: true は、測定の妥当性を確かめる10論点。
 
 - id: consumption_tax
@@ -35,8 +35,8 @@
   field: "市民権・人権"
   diet_keywords: [夫婦別姓, 夫婦別氏]
   diet_exclude: []
-  wiki_articles: [夫婦別姓, 選択的夫婦別姓]
-  wiki_created: 2021-06-30
+  wiki_articles: [夫婦別姓, 選択的夫婦別姓, 夫婦別氏, 夫婦別姓選択制]
+  wiki_created: 2004-05-05
   status: candidate
   validation: true
 
