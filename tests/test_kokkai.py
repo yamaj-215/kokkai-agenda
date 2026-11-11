@@ -462,3 +462,46 @@ def test_cli_exposes_no_interval_option():
         flags = [f for a in sp for f in a.option_strings]
         assert not any("interval" in f or "sleep" in f or "wait" in f for f in flags)
     assert "interval" not in text
+
+
+def test_total_change_between_pages_stops_without_saving(tmp_path):
+    def handler(request):
+        start = int(request.url.params["startRecord"])
+        total = 250 if start == 1 else 260
+        return httpx.Response(200, json=page(start, total, 100))
+
+    store = Store(tmp_path)
+    client, _ = make_client(handler)
+    with pytest.raises(UnexpectedResponse) as err:
+        kokkai.fetch_pages(client, store, "speech", {"any": "x"}, Path("s"), label={})
+    assert "250" in str(err.value) and "260" in str(err.value)
+    assert "取り直す" in str(err.value)
+    assert (tmp_path / "s/0000001.json").is_file()
+    assert not (tmp_path / "s/0000101.json").exists()
+    lines = [
+        json.loads(x)
+        for x in store.manifest_path.read_text(encoding="utf-8").splitlines()
+    ]
+    assert lines[-1]["event"] == "unexpected"
+
+
+def test_total_change_after_resume_stops(tmp_path):
+    state = {"total": 250, "fail": True}
+
+    def handler(request):
+        start = int(request.url.params["startRecord"])
+        if start == 101 and state["fail"]:
+            return httpx.Response(400, json={"message": "(19011)x"})
+        return httpx.Response(200, json=page(start, state["total"], 100))
+
+    store = Store(tmp_path)
+    client, _ = make_client(handler)
+    with pytest.raises(RequestRejected):
+        kokkai.fetch_pages(client, store, "speech", {"any": "x"}, Path("s"), label={})
+
+    state.update(total=270, fail=False)  # 中断のあいだに掲載が増えた
+    client2, _ = make_client(handler)
+    with pytest.raises(UnexpectedResponse):
+        kokkai.fetch_pages(client2, store, "speech", {"any": "x"}, Path("s"), label={})
+    assert not (tmp_path / "s/0000101.json").exists()
+    assert client2.stats.pages_skipped == 1

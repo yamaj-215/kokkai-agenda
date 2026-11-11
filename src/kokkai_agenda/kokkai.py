@@ -296,11 +296,38 @@ def fetch_pages(
     """1つの検索条件について、最後のページまで取る。保存済みのページは取り直さない。"""
     size = PAGE_SIZE[endpoint]
     start = 1
+    # 結果は新しい順で、会議録は後から掲載が増える。途中で総件数が変わると
+    # ページの境目がずれ、重複や取りこぼしが黙って起きるので、変わったら止める。
+    total: int | None = None
+
+    def check_total(data: dict, query: dict | None) -> None:
+        nonlocal total
+        if total is None:
+            total = data["numberOfRecords"]
+        elif data["numberOfRecords"] != total:
+            msg = (
+                f"{rel_dir.as_posix()} の検索の途中で numberOfRecords が"
+                f" {total} 件から {data['numberOfRecords']} 件に変わった。"
+                "ページの境目がずれているので、このディレクトリを消して取り直す必要がある。"
+            )
+            store.log(
+                {
+                    "event": "unexpected",
+                    "endpoint": endpoint,
+                    "params": query,
+                    "path": rel_dir.as_posix(),
+                    "body": msg,
+                }
+            )
+            client.stats.failures += 1
+            raise UnexpectedResponse(msg)
+
     while True:
         rel = rel_dir / f"{start:07d}.json"
         if store.exists(rel):
             data = store.read_json(rel)
             check_page(endpoint, data, start)
+            check_total(data, None)
             client.stats.pages_skipped += 1
         else:
             query = {
@@ -323,6 +350,7 @@ def fetch_pages(
                 )
                 client.stats.failures += 1
                 raise
+            check_total(data, query)
             store.write_raw(rel, raw)
             client.stats.pages_saved += 1
             store.log(
