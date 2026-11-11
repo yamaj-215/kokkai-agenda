@@ -542,6 +542,12 @@ def run_check(
 # ---------------------------------------------------------------- 取得の入口
 
 
+def _short_name(title: str) -> str:
+    """ファイル名用の短い識別子。記事名の百分率符号化は長く、Windows の
+    パス長の上限（260字）に当たるので使わない。対応は manifest.jsonl にある。"""
+    return hashlib.sha1(title.strip().encode("utf-8")).hexdigest()[:16]
+
+
 def fetch_articles(
     fetcher: Fetcher,
     store: RawStore,
@@ -560,7 +566,7 @@ def fetch_articles(
             summary,
             kind="per-article",
             req_id=f"per-article-{key}",
-            rel_path=f"per-article/{key}.json",
+            rel_path=f"per-article/{_short_name(name)}__{_ymd(start)}_{_ymd(end)}.json",
             url=article_url(name, start, end),
             condition={
                 "article": name,
