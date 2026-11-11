@@ -246,7 +246,10 @@ class RawStore:
 
     def done(self, req_id: str) -> bool:
         rec = self.records.get(req_id)
-        return rec is not None and (self.root / rec["path"]).exists()
+        if rec is None or rec.get("status") == 404:
+            # 直近の日の404は、データが未登録なだけのことがある。次の実行で取り直す。
+            return False
+        return (self.root / rec["path"]).exists()
 
     def save(self, req_id: str, rel_path: str, body: bytes, record: dict) -> None:
         # 応答ファイルを先に確定させ、そのあとで記録を足す。

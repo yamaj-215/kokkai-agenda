@@ -402,3 +402,32 @@ def test_run_check_batches_writes_status_and_resumes(tmp_path):
     wm.run_check(f, wm.RawStore(tmp_path), topics, s2, now=now)
     assert seen == [50, 50, 20] and s2.skipped == 3
     assert (tmp_path / "status").exists()
+
+
+def test_404_is_retried_on_next_run_and_replaced_by_200(tmp_path):
+    answers = [404, 200]
+    n = []
+
+    def handler(req):
+        n.append(1)
+        if answers[len(n) - 1] == 404:
+            return httpx.Response(404, json={"detail": "not loaded"})
+        return httpx.Response(200, json=pv_body("a", (("20160102", 3),)))
+
+    day = dt.date(2026, 11, 10)
+    f, _ = make_fetcher(handler)
+    store = wm.RawStore(tmp_path)
+    wm.fetch_top(f, store, day, day, wm.Summary())
+    assert not store.done("top-20261110")
+
+    s = wm.Summary()
+    wm.fetch_top(f, wm.RawStore(tmp_path), day, day, s)
+    assert len(n) == 2 and s.fetched == 1 and s.skipped == 0
+    store2 = wm.RawStore(tmp_path)
+    assert store2.done("top-20261110")
+    assert store2.records["top-20261110"]["status"] == 200
+    assert json.loads(store2.read("top-20261110"))["items"]
+
+    # 200 で保存済みなら、もう送らない
+    wm.fetch_top(f, wm.RawStore(tmp_path), day, day, wm.Summary())
+    assert len(n) == 2
