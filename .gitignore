@@ -3,6 +3,7 @@ CLAUDE.local.md
 data/raw/
 data/interim/
 .env
+.claude/
 .venv/
 __pycache__/
 *.pyc
