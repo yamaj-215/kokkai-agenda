@@ -126,7 +126,8 @@ def _form_matcher(
             if any(k in text for k in kws):
                 n += 1
         for r in with_exclude:
-            if di.topic_match(text, r):
+            # 加工の種類ごとの差を見るので、渡された本文をそのまま照合する。
+            if di.topic_match(text, r, normalized=True):
                 n += 1
         return n, n > 0
 
