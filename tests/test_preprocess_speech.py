@@ -139,6 +139,10 @@ def test_chair_forms_are_recognised(rules):
     assert kind("小野寺委員長代理") == ps.KIND_CHAIR
     assert kind("会長（テスト君）") == ps.KIND_CHAIR
     assert kind("牧島主査") == ps.KIND_CHAIR
+    assert kind("平主査代理") == ps.KIND_CHAIR
+    assert kind("理事（石田昌宏君）") == ps.KIND_CHAIR
+    assert kind("小島座長代理") == ps.KIND_CHAIR
+    assert kind("団長（滝波宏文君）") == ps.KIND_CHAIR
     assert kind("議長（尾辻秀久君）", position="議長") == ps.KIND_CHAIR
     # 肩書きだけで進行役とする（呼称が人名のとき）
     assert kind("尾辻秀久君", position="議長") == ps.KIND_CHAIR
