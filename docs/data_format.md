@@ -194,6 +194,81 @@ Pageviews API は、閲覧数が0の日を応答に入れない。応答にな�
 
 上の4件は、移動前に実在した記事への閲覧なので、欠測にすると本来の閲覧を失う。ただ、`docs/design.md` 2.2節の規則（転送元の記事名は転送ページ自身の初版の日を使う）に従い、上書きは足していない。上書きするか、移動先の記事に閲覧数を合算するかは、設計の判断になる。
 
+## 注目と注目ショックの表
+
+閲覧数の表から、論点×週の注目 A と、注目ショック D を作る。定義は `docs/design.md` 4章と `reports/analysis_plan.md` 3.2〜3.3節、設定は `config/shocks.yaml` にある。コマンドは `python -m kokkai_agenda.attention build`（表）と `python -m kokkai_agenda.attention plot`（論点ごとの図）である。入力は閲覧数の2つの表だけで、国会側の表は読まない。2026-11-12時点の生データで、論点×週の表は62,150行（55論点×565週×2）、ショックの表は36設定の合計で42,301行（分析期間より後の週を含む）になった。同じ入力から2回作り、3つの Parquet のハッシュが一致することを確かめた。
+
+| ファイル | 内容 | 行の単位 | キー |
+|---|---|---|---|
+| `attention_weekly.parquet` | 注目 A と、その材料 | 論点×週×`log_offset` | `topic_id`, `week`, `log_offset` |
+| `attention_shocks.parquet` | 採用したショック | 設定×論点×週 | `spec`, `topic_id`, `week` |
+| `attention_topic_articles.parquet` | 記事名が論点の合計に初めて入った週 | 論点×記事名 | `topic_id`, `article` |
+
+件数の表として `shock_counts_total.csv`（設定ごと）、`shock_counts_by_topic.csv`（論点×設定）、`shock_counts_by_year.csv`（年×設定）と、`attention_build_report.json` を同じ場所に書く。件数は分析期間（2016-01-04の週から2026-08-24の週まで、556週）のショックだけを数える。年は週の月曜の年である。図は `figures/attention/{topic_id}.png` に書く。どれも Git の管理外である。
+
+### 週と記事名の扱い
+
+週は月曜に始まり日曜に終わる。閲覧数の日付（UTC）のまま週に割り当てる。週の表は2016-01-04の週から、閲覧数の最後の日（2026-10-31）を含む週まである。分析期間より後の週も表に残す。
+
+記事名ごとの週の閲覧数は、7日すべてに値があるときだけ値を持つ。1日でも欠測があれば、その記事名のその週は欠測で、論点の合計に入れない。初版の日が週の途中にある記事名は、その週を欠測とし、翌週から合計に入る。記事名が1つも合計に入らない週は、A を欠測とする。
+
+### `attention_weekly.parquet`
+
+`log_offset` が1の行と0の行を両方持つ（未決の点。`reports/analysis_plan.md` 10節の2）。行は `topic_id`（`config/topics.yaml` の順）、`log_offset`（1、0の順）、`week` の順に並べる。
+
+| 列 | 型 | 意味 |
+|---|---|---|
+| `topic_id` | string | 論点のID |
+| `week` | date | 週の月曜 |
+| `log_offset` | int32 | A を作るときに V に足す数 |
+| `attention` | float64 | A = log((V + `log_offset`) / T)。自然対数。欠測は null |
+| `views` | int64 | V。合計に入った記事名の週の閲覧数の合計。記事名が0件なら null |
+| `total_views` | int64 | T。日本語版全体の週の閲覧数。1日でも欠ければ null |
+| `n_articles` | int32 | 合計に入った記事名の数 |
+| `missing_reason` | string | A が欠測の理由。値があれば null |
+
+`missing_reason` は次のどれかである。
+
+- `incomplete_week`: 週の一部が閲覧数の取得期間（2016-01-01〜2026-10-31）の外。
+- `total_missing`: T が欠けている。今回は0件。
+- `no_article`: 論点の記事名が1つも存在しない。
+- `zero_views`: `log_offset` が0で、V が0。V が0の週は、記事名があって閲覧が本当に0だった週で、欠測とは区別する。
+
+分析期間の30,580行（55論点×556週）のうち、`no_article` は919行、`zero_views`（`log_offset` 0のみ）は11行だった。
+
+### `attention_shocks.parquet`
+
+`config/shocks.yaml` の `grid` の全組み合わせ（閾値3通り×基準期間3通り×`log_offset` 2通り×条件4の2通り＝36設定）について、採用したショックを1行ずつ持つ。分析期間より後の週のショックも入れ、`in_period` で区別する。行は設定（`grid` の順）、`topic_id`、`week` の順に並べる。
+
+| 列 | 型 | 意味 |
+|---|---|---|
+| `spec` | string | 設定の名前。`t{閾値}_b{基準期間}_o{log_offset}_q{条件4の週数}`。主仕様は `t3_b8_o1_q8` |
+| `topic_id` | string | 論点のID |
+| `week` | date | ショックの週の月曜 |
+| `z` | float64 | 頑健な z = (A − 中央値) ÷ (1.4826 × 中央絶対偏差) |
+| `attention` | float64 | その週の A |
+| `baseline_median` | float64 | 直前の基準期間の A の中央値 |
+| `baseline_mad` | float64 | 直前の基準期間の A の中央絶対偏差（1.4826 を掛ける前） |
+| `threshold` | float64 | 閾値 |
+| `baseline_weeks` | int32 | 基準期間の週数 |
+| `log_offset` | int32 | A に使った `log_offset` |
+| `new_article_quarantine_weeks` | int32 | 条件4の週数。0は条件なし |
+| `is_main` | bool | 主仕様なら true |
+| `in_period` | bool | 週が分析期間に入っていれば true |
+
+ショックは、週を古い順に見て、次をすべて満たす週である。(1) その週と直前 B 週の A がすべて欠測でない。(2) z が閾値以上。中央絶対偏差が0なら z を定義せず、ショックとしない。(3) 直前 B 週に、同じ設定で採用したショックがない。閾値を超えたが採用しなかった週は、あとの週を妨げない。(4) 記事名が合計に加わった週を s、条件4の週数を Q として、s ≦ t < s + Q でない。加わった週そのものから Q 週を除く。分析期間の最初の週から合計に入っている記事名には当てはめない。基準にはその週より前の A だけを使う。
+
+### `attention_topic_articles.parquet`
+
+| 列 | 型 | 意味 |
+|---|---|---|
+| `topic_id` | string | 論点のID |
+| `article` | string | 記事名 |
+| `first_included_week` | date | 記事名が初めて論点の合計に入った週。入らなければ null |
+| `added_after_start` | bool | 2016-01-04の週より後に加わったなら true。条件4の対象 |
+
+論点×記事名の162行のうち39行が、分析期間の途中から合計に加わった（2026-08-24の週より後に加わった1行を含む）。
+
 ## 再現性
 
 生データの読み込みはファイルのパスの順、出力の行の順序はキーの順に固定している。乱数は使っていない。実データで発言の表と閲覧数の表を2回作り、ファイルのハッシュが一致することを確かめた。テストでも、作り物のデータを2回処理して同じバイト列になることを確かめている。
