@@ -122,6 +122,30 @@ def test_rerun_skips_saved_pages(tmp_path):
     assert sent == ["2026-09-01", "2026-10-01"]
 
 
+def test_meeting_list_is_fetched_by_month(tmp_path):
+    store = kokkai.Store(tmp_path)
+    sent = []
+
+    def handler(request):
+        q = dict(request.url.params)
+        sent.append((request.url.path, q["from"], q["until"], q["maximumRecords"]))
+        return httpx.Response(200, json=page(1, 1, 1, None, "meetingRecord"))
+
+    client = make_client(handler, store)
+    runner = backfill.Runner(sleep=lambda s: None)
+    backfill.run_meeting_list(
+        runner, client, store, date(2016, 1, 1), date(2016, 2, 29)
+    )
+    assert sent == [
+        ("/api/meeting_list", "2016-01-01", "2016-01-31", "100"),
+        ("/api/meeting_list", "2016-02-01", "2016-02-29", "100"),
+    ]
+    assert (
+        tmp_path / "meeting_list" / "2016-01-01_2016-01-31" / "0000001.json"
+    ).is_file()
+    assert runner.done == 2
+
+
 def test_main_stops_without_user_agent(monkeypatch, tmp_path):
     monkeypatch.delenv("KA_USER_AGENT", raising=False)
     root = logging.getLogger()

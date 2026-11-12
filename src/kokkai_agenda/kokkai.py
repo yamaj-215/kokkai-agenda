@@ -31,8 +31,12 @@ MIN_INTERVAL = 3.0
 RETRY_BACKOFF = (10.0, 20.0, 40.0, 80.0, 160.0)
 TIMEOUT = 60.0
 
-PAGE_SIZE = {"speech": 100, "meeting": 10}
-LIST_KEY = {"speech": "speechRecord", "meeting": "meetingRecord"}
+PAGE_SIZE = {"speech": 100, "meeting": 10, "meeting_list": 100}
+LIST_KEY = {
+    "speech": "speechRecord",
+    "meeting": "meetingRecord",
+    "meeting_list": "meetingRecord",
+}
 BUSY_CODE = "19001"
 
 DEFAULT_DATA_DIR = Path("data/raw/kokkai")
@@ -478,6 +482,30 @@ def fetch_meetings(
         )
 
 
+def fetch_meeting_list(
+    client: KokkaiClient,
+    store: Store,
+    start: date,
+    end: date,
+    unit: str = "month",
+) -> None:
+    """会議の一覧と、各会議の発言の一覧（本文なし）を取る。
+
+    日ごとの会議数と発言数を、本文を取っていない期間についても数えるために使う。
+    """
+    for lo, hi in date_chunks(start, end, unit):
+        rel_dir = Path("meeting_list") / f"{lo}_{hi}"
+        params = {"from": lo.isoformat(), "until": hi.isoformat()}
+        fetch_pages(
+            client,
+            store,
+            "meeting_list",
+            params,
+            rel_dir,
+            label={"from": lo.isoformat(), "until": hi.isoformat()},
+        )
+
+
 def summarize(root: Path) -> dict:
     """保存済みのファイルから、ページ数と件数を数える。"""
     root = Path(root)
@@ -522,6 +550,10 @@ def build_parser() -> argparse.ArgumentParser:
     m.add_argument("--from", dest="start", type=_date, required=True)
     m.add_argument("--until", dest="end", type=_date, required=True)
 
+    ml = sub.add_parser("meeting-list", help="会議と発言の一覧（本文なし）を取る")
+    ml.add_argument("--from", dest="start", type=_date, default=KEYWORD_FIRST_DAY)
+    ml.add_argument("--until", dest="end", type=_date, required=True)
+
     sub.add_parser("summary", help="保存済みのファイルの件数を数える")
     return p
 
@@ -553,6 +585,8 @@ def main(argv: list[str] | None = None) -> int:
             fetch_keywords(client, store, words, args.start, args.end)
         elif args.command == "meetings":
             fetch_meetings(client, store, args.start, args.end)
+        elif args.command == "meeting-list":
+            fetch_meeting_list(client, store, args.start, args.end)
     except KokkaiError as exc:
         print(f"エラー: {exc}", file=sys.stderr)
         _print_stats(client, began)
