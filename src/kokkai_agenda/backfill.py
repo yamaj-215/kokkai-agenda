@@ -1,7 +1,7 @@
 """過去分の一括取得。
 
-Wikipedia の閲覧数、会議録の年ごとの総発言数、キーワードに一致した発言、
-直近の全文を、1つのプロセスで順番に取る。数時間かかるので、進み具合と失敗を
+Wikipedia の閲覧数、会議録の年ごとの総発言数、会議と発言の一覧、キーワードに
+一致した発言、直近の全文を、1つのプロセスで順番に取る。数時間かかるので、進み具合と失敗を
 ログファイルに書く。取得済みのものは取り直さないので、途中で止まっても同じ
 コマンドで続きから取れる。
 
@@ -28,7 +28,7 @@ log = logging.getLogger("kokkai_agenda.backfill")
 
 DEFAULT_LOG = Path("data/raw/backfill.log")
 DEFAULT_SUMMARY = Path("data/raw/backfill_summary.json")
-STEPS = ("wikimedia", "counts", "keywords", "meetings")
+STEPS = ("wikimedia", "counts", "meeting_list", "keywords", "meetings")
 
 # サーバーの混雑や通信の不調で再試行を使い切ったときは、時間をおいて同じ単位を
 # やり直す。入力誤りや応答の形の違いは、待っても変わらないのでやり直さない。
@@ -174,6 +174,30 @@ def run_keywords(
         )
 
 
+def run_meeting_list(
+    runner: Runner,
+    client: kokkai.KokkaiClient,
+    store: kokkai.Store,
+    start: date,
+    end: date,
+) -> None:
+    chunks = list(kokkai.date_chunks(start, end, "month"))
+    before = client.stats.pages_saved
+    failed = 0
+    for lo, hi in chunks:
+        failed += not runner.unit(
+            f"meeting_list {lo}_{hi}",
+            lambda lo=lo, hi=hi: kokkai.fetch_meeting_list(client, store, lo, hi),
+            transient=(kokkai.RetriesExhausted,),
+        )
+    log.info(
+        "meeting_list: %d か月、失敗 %d、保存 %d ページ",
+        len(chunks),
+        failed,
+        client.stats.pages_saved - before,
+    )
+
+
 def run_meetings(
     runner: Runner,
     client: kokkai.KokkaiClient,
@@ -287,6 +311,8 @@ def main(argv: list[str] | None = None) -> int:
             run_counts(
                 runner, k_client, k_store, args.start.year, args.end.year, date.today()
             )
+        if "meeting_list" in args.steps:
+            run_meeting_list(runner, k_client, k_store, args.start, args.end)
         if "keywords" in args.steps:
             words = kokkai.load_keywords(args.topics)
             run_keywords(runner, k_client, k_store, words, args.start, args.end)
