@@ -18,6 +18,7 @@ import logging
 import os
 import sys
 import time
+import unicodedata
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
@@ -88,11 +89,14 @@ def load_topic_rules(path: Path) -> list[TopicRule]:
     for t in raw:
         if t.get("status") != "approved":
             continue
-        keywords = tuple(dict.fromkeys(t["diet_keywords"]))
+        keywords = tuple(dict.fromkeys(normalize(k) for k in t["diet_keywords"]))
         if not keywords or any(not k for k in keywords):
             raise ValueError(f"{t['id']}: diet_keywords が空、または空の語を含む")
         exclude = tuple(
-            sorted(set(t.get("diet_exclude") or []), key=lambda w: (-len(w), w))
+            sorted(
+                {normalize(w) for w in t.get("diet_exclude") or []},
+                key=lambda w: (-len(w), w),
+            )
         )
         if any(not w for w in exclude):
             raise ValueError(f"{t['id']}: diet_exclude に空の語がある")
@@ -103,6 +107,15 @@ def load_topic_rules(path: Path) -> list[TopicRule]:
     return rules
 
 
+def normalize(text: str) -> str:
+    """英数字・記号・カタカナの全角と半角をそろえる（NFKC）。
+
+    会議録の本文は英字を全角で書く。そろえないと「生成AI」が本文の「生成ＡＩ」に
+    一致しない。ひらがなとカタカナの違い、句読点や空白は変えない。
+    """
+    return unicodedata.normalize("NFKC", text)
+
+
 def strip_excluded(text: str, exclude: Iterable[str]) -> str:
     """除外語を本文から取り除く。長い語から順に取り除く。"""
     for w in exclude:
@@ -110,8 +123,14 @@ def strip_excluded(text: str, exclude: Iterable[str]) -> str:
     return text
 
 
-def topic_match(text: str, rule: TopicRule) -> bool:
-    """除外語を取り除いたうえで、キーワードのどれかを文字列として含めば True。"""
+def topic_match(text: str, rule: TopicRule, *, normalized: bool = False) -> bool:
+    """全角・半角をそろえ、除外語を取り除いたうえで、キーワードのどれかを含めば True。
+
+    1つの発言を多くの論点と照らすときは、先に normalize を1回かけて
+    normalized=True で渡す。
+    """
+    if not normalized:
+        text = normalize(text)
     if rule.exclude:
         text = strip_excluded(text, rule.exclude)
     return any(k in text for k in rule.keywords)
@@ -284,8 +303,9 @@ def scan_hits(
             continue
         stats["texts_matched_against"] += 1
         any_hit = False
+        text = normalize(text)
         for rule in rules:
-            if topic_match(text, rule):
+            if topic_match(text, rule, normalized=True):
                 hits.add(rule.topic_id, m)
                 stats["speech_topic_pairs"] += 1
                 any_hit = True

@@ -48,11 +48,26 @@ def test_removal_does_not_join_neighbors():
     assert not di.topic_match("あうい", rule)
 
 
-def test_matching_is_literal_not_normalized():
-    # 全角の英字は半角の語に一致しない。照合の前に正規化しない。
+def test_matching_folds_width_only():
+    # 全角の英字は半角の語に一致する。ひらがなとカタカナ、句読点はそろえない。
     rule = _rule("ai", ["生成AI"])
     assert di.topic_match("生成AIの利用", rule)
-    assert not di.topic_match("生成ＡＩの利用", rule)
+    assert di.topic_match("生成ＡＩの利用", rule)
+    assert di.topic_match("ﾗｲﾄﾞｼｪｱ", _rule("r", ["ライドシェア"]))
+    assert not di.topic_match("いじめ", _rule("b", ["イジメ"]))
+    assert not di.topic_match("大気汚染、水質", _rule("w", ["汚染水"]))
+
+
+def test_load_topic_rules_normalizes_keywords(tmp_path: Path):
+    p = tmp_path / "topics.yaml"
+    p.write_text(
+        yaml.safe_dump(
+            [{"id": "a", "diet_keywords": ["生成ＡＩ"], "status": "approved"}],
+            allow_unicode=True,
+        ),
+        encoding="utf-8",
+    )
+    assert di.load_topic_rules(p)[0].keywords == ("生成AI",)
 
 
 def test_load_topic_rules_only_approved(tmp_path: Path):
