@@ -1,6 +1,7 @@
 # 個別論点の一覧。docs/design.md 3章の選び方で候補を選び、2026-11-11に採否を決めた。
 # status は approved（採用）か rejected（不採用）。不採用の理由は note に書く。
 # wiki_articles には現在の記事名と転送元を並べる。wiki_created は先頭の記事の初版の日付（2026-11-11に確認）。履歴が別のページに分離されている記事は、分離先の初版の日付。
+# 記事名ごとの初版の日と、履歴が別のページにある記事名の扱いは config/preprocess.yaml にある。
 # validation: true は、測定の妥当性を確かめる10論点。
 
 - id: consumption_tax
