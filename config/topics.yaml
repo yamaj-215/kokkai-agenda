@@ -2,6 +2,7 @@
 # status は approved（採用）か rejected（不採用）。不採用の理由は note に書く。
 # wiki_articles には現在の記事名と転送元を並べる。wiki_created は先頭の記事の初版の日付（2026-11-11に確認）。履歴が別のページに分離されている記事は、分離先の初版の日付。
 # 記事名ごとの初版の日と、履歴が別のページにある記事名の扱いは config/preprocess.yaml にある。
+# trends_term は Google Trends で書き出すときの検索語。先頭の記事名から括弧の曖昧さ回避を除いたもので、「トピック」ではなく「検索語句」として使う。
 # validation: true は、測定の妥当性を確かめる10論点。
 
 - id: consumption_tax
@@ -11,6 +12,7 @@
   diet_exclude: []
   wiki_articles: [消費税, 軽減税率, 日本の消費税]
   wiki_created: 2003-04-08
+  trends_term: 消費税
   status: approved
 
 - id: prices
@@ -20,6 +22,7 @@
   diet_exclude: []
   wiki_articles: [インフレーション, 物価, 物価高]
   wiki_created: 2004-02-04
+  trends_term: インフレーション
   status: approved
 
 - id: furusato_nozei
@@ -29,6 +32,7 @@
   diet_exclude: []
   wiki_articles: [ふるさと納税]
   wiki_created: 2007-05-18
+  trends_term: ふるさと納税
   status: approved
 
 - id: fufu_bessei
@@ -38,6 +42,7 @@
   diet_exclude: []
   wiki_articles: [夫婦別姓, 選択的夫婦別姓, 夫婦別氏, 夫婦別姓選択制]
   wiki_created: 2004-05-05
+  trends_term: 夫婦別姓
   status: approved
   validation: true
 
@@ -48,6 +53,7 @@
   diet_exclude: []
   wiki_articles: [同性結婚, 日本における同性結婚, パートナーシップ宣誓制度]
   wiki_created: 2004-10-26
+  trends_term: 同性結婚
   status: approved
 
 - id: hate_speech
@@ -57,6 +63,7 @@
   diet_exclude: []
   wiki_articles: [ヘイトスピーチ, 日本のヘイトスピーチ]
   wiki_created: 2005-12-15
+  trends_term: ヘイトスピーチ
   status: approved
 
 - id: covid19
@@ -66,6 +73,7 @@
   diet_exclude: []
   wiki_articles: ["新型コロナウイルス感染症 (2019年)", 日本における2019年コロナウイルス感染症の流行状況, "新型コロナウイルス感染症の世界的流行 (2019年-)", COVID-19]
   wiki_created: 2020-02-10
+  trends_term: 新型コロナウイルス感染症
   status: approved
 
 - id: dementia
@@ -75,6 +83,7 @@
   diet_exclude: []
   wiki_articles: [認知症]
   wiki_created: 2003-11-13
+  trends_term: 認知症
   status: approved
 
 - id: passive_smoking
@@ -84,6 +93,7 @@
   diet_exclude: []
   wiki_articles: [受動喫煙, 分煙]
   wiki_created: 2005-03-08
+  trends_term: 受動喫煙
   status: approved
 
 - id: food_security
@@ -93,6 +103,7 @@
   diet_exclude: []
   wiki_articles: [食料自給率, 食料安全保障]
   wiki_created: 2006-12-31
+  trends_term: 食料自給率
   status: approved
 
 - id: rice
@@ -102,6 +113,7 @@
   diet_exclude: []
   wiki_articles: [米価, 政府備蓄米, 減反政策, 備蓄米]
   wiki_created: 2007-06-23
+  trends_term: 米価
   status: approved
 
 - id: livestock_disease
@@ -111,6 +123,7 @@
   diet_exclude: []
   wiki_articles: [鳥インフルエンザ, 豚熱, 口蹄疫, 高病原性鳥インフルエンザ]
   wiki_created: 2004-01-12
+  trends_term: 鳥インフルエンザ
   status: approved
 
 - id: whaling
@@ -120,6 +133,7 @@
   diet_exclude: []
   wiki_articles: [捕鯨, 捕鯨問題, 日本の捕鯨]
   wiki_created: 2003-10-11
+  trends_term: 捕鯨
   status: approved
 
 - id: minimum_wage
@@ -129,6 +143,7 @@
   diet_exclude: []
   wiki_articles: [最低賃金, "最低賃金 (日本)"]
   wiki_created: 2006-01-30
+  trends_term: 最低賃金
   status: approved
   validation: true
 
@@ -139,6 +154,7 @@
   diet_exclude: []
   wiki_articles: [過労死, 長時間労働, 時間外労働]
   wiki_created: 2004-09-19
+  trends_term: 過労死
   status: approved
 
 - id: parental_leave
@@ -148,6 +164,7 @@
   diet_exclude: []
   wiki_articles: [育児休業]
   wiki_created: 2005-03-04
+  trends_term: 育児休業
   status: approved
 
 - id: bullying
@@ -157,6 +174,7 @@
   diet_exclude: [弱い者いじめ]
   wiki_articles: [いじめ, ネットいじめ]
   wiki_created: 2004-05-07
+  trends_term: いじめ
   status: approved
   validation: true
 
@@ -167,6 +185,7 @@
   diet_exclude: []
   wiki_articles: [不登校]
   wiki_created: 2007-11-30
+  trends_term: 不登校
   status: approved
 
 - id: climate_change
@@ -176,6 +195,7 @@
   diet_exclude: []
   wiki_articles: [地球温暖化, 気候変動, カーボンニュートラル, 脱炭素社会]
   wiki_created: 2003-12-16
+  trends_term: 地球温暖化
   status: approved
 
 - id: wildlife_damage
@@ -185,6 +205,7 @@
   diet_exclude: []
   wiki_articles: [獣害, 熊害, 鳥獣害]
   wiki_created: 2020-11-01
+  trends_term: 獣害
   status: approved
 
 - id: nuclear_power
@@ -194,6 +215,7 @@
   diet_exclude: []
   wiki_articles: [原子力発電, 日本の原子力発電所, 原子力撤廃, 原子力発電所, 脱原発]
   wiki_created: 2003-04-13
+  trends_term: 原子力発電
   status: approved
   validation: true
 
@@ -204,6 +226,7 @@
   diet_exclude: []
   wiki_articles: [再生可能エネルギー, 太陽光発電, 洋上風力発電, 固定価格買い取り制度, メガソーラー]
   wiki_created: 2005-11-15
+  trends_term: 再生可能エネルギー
   status: approved
 
 - id: treated_water
@@ -213,6 +236,7 @@
   diet_exclude: []
   wiki_articles: [ALPS処理水]
   wiki_created: 2022-12-26
+  trends_term: ALPS処理水
   status: approved
 
 - id: foreign_workers
@@ -222,6 +246,7 @@
   diet_exclude: []
   wiki_articles: [技能実習制度, 特定技能, 外国人労働者, 育成就労制度]
   wiki_created: 2005-11-28
+  trends_term: 技能実習制度
   status: approved
   validation: true
 
@@ -232,6 +257,7 @@
   diet_exclude: []
   wiki_articles: [難民, 入国者収容所, 難民認定, 入国管理センター]
   wiki_created: 2003-10-25
+  trends_term: 難民
   status: approved
 
 - id: rideshare
@@ -241,6 +267,7 @@
   diet_exclude: []
   wiki_articles: [ライドシェア, 相乗り]
   wiki_created: 2017-08-06
+  trends_term: ライドシェア
   status: approved
 
 - id: road_rage
@@ -250,6 +277,7 @@
   diet_exclude: []
   wiki_articles: [あおり運転, 煽り運転]
   wiki_created: 2007-03-06
+  trends_term: あおり運転
   status: approved
 
 - id: death_penalty
@@ -259,6 +287,7 @@
   diet_exclude: []
   wiki_articles: [死刑, 日本における死刑, 死刑存廃問題]
   wiki_created: 2003-03-23
+  trends_term: 死刑
   status: approved
 
 - id: retrial
@@ -268,6 +297,7 @@
   diet_exclude: []
   wiki_articles: [再審, 冤罪]
   wiki_created: 2006-07-14
+  trends_term: 再審
   status: approved
 
 - id: fraud
@@ -277,6 +307,7 @@
   diet_exclude: []
   wiki_articles: [特殊詐欺, 闇バイト, 振り込め詐欺]
   wiki_created: 2004-12-09
+  trends_term: 特殊詐欺
   status: approved
   validation: true
 
@@ -287,6 +318,7 @@
   diet_exclude: []
   wiki_articles: [大麻, 医療大麻]
   wiki_created: 2007-01-29
+  trends_term: 大麻
   status: approved
 
 - id: joint_custody
@@ -296,6 +328,7 @@
   diet_exclude: []
   wiki_articles: [共同親権, 親権, 離婚後共同親権]
   wiki_created: 2007-01-10
+  trends_term: 共同親権
   status: approved
 
 - id: pension
@@ -305,6 +338,7 @@
   diet_exclude: []
   wiki_articles: [年金, 公的年金, 国民年金, 厚生年金, 日本の年金]
   wiki_created: 2003-07-17
+  trends_term: 年金
   status: approved
 
 - id: public_assistance
@@ -314,6 +348,7 @@
   diet_exclude: []
   wiki_articles: [生活保護]
   wiki_created: 2004-11-09
+  trends_term: 生活保護
   status: approved
 
 - id: birthrate
@@ -323,6 +358,7 @@
   diet_exclude: []
   wiki_articles: [少子化, 合計特殊出生率, 児童手当]
   wiki_created: 2004-08-26
+  trends_term: 少子化
   status: approved
   validation: true
 
@@ -333,6 +369,7 @@
   diet_exclude: []
   wiki_articles: [待機児童]
   wiki_created: 2004-06-04
+  trends_term: 待機児童
   status: approved
 
 - id: child_abuse
@@ -342,6 +379,7 @@
   diet_exclude: []
   wiki_articles: [児童虐待, 児童相談所]
   wiki_created: 2004-01-27
+  trends_term: 児童虐待
   status: approved
 
 - id: minpaku
@@ -351,6 +389,7 @@
   diet_exclude: []
   wiki_articles: [民泊]
   wiki_created: 2015-11-06
+  trends_term: 民泊
   status: approved
 
 - id: casino
@@ -360,6 +399,7 @@
   diet_exclude: []
   wiki_articles: [カジノ, 統合型リゾート, ギャンブル依存症, オンラインカジノ]
   wiki_created: 2004-04-09
+  trends_term: カジノ
   status: approved
 
 - id: overtourism
@@ -369,6 +409,7 @@
   diet_exclude: []
   wiki_articles: [観光公害, 訪日外国人旅行, インバウンド消費, オーバーツーリズム]
   wiki_created: 2015-07-12
+  trends_term: 観光公害
   status: approved
 
 - id: defense_budget
@@ -388,6 +429,7 @@
   diet_exclude: []
   wiki_articles: [敵基地攻撃能力, "スタンド・オフ・ミサイル", 反撃能力]
   wiki_created: 2017-10-09
+  trends_term: 敵基地攻撃能力
   status: approved
 
 - id: nk_missiles
@@ -397,6 +439,7 @@
   diet_exclude: []
   wiki_articles: [北朝鮮によるミサイル発射実験, 全国瞬時警報システム, 弾道ミサイル]
   wiki_created: 2006-07-05
+  trends_term: 北朝鮮によるミサイル発射実験
   status: approved
   validation: true
 
@@ -407,6 +450,7 @@
   diet_exclude: []
   wiki_articles: [普天間基地移設問題, 普天間飛行場, 辺野古]
   wiki_created: 2010-01-04
+  trends_term: 普天間基地移設問題
   status: approved
 
 - id: ai
@@ -416,6 +460,7 @@
   diet_exclude: []
   wiki_articles: [人工知能, 生成的人工知能, 生成AI]
   wiki_created: 2002-11-19
+  trends_term: 人工知能
   status: approved
   validation: true
 
@@ -426,6 +471,7 @@
   diet_exclude: []
   wiki_articles: [サイバー攻撃, サイバーセキュリティ, "アクティブ・サイバー・ディフェンス", ランサムウェア, 能動的サイバー防御]
   wiki_created: 2006-05-05
+  trends_term: サイバー攻撃
   status: approved
 
 - id: my_number
@@ -435,6 +481,7 @@
   diet_exclude: []
   wiki_articles: [個人番号, マイナンバーカード, マイナ保険証, 個人番号カード, マイナンバー]
   wiki_created: 2014-12-21
+  trends_term: 個人番号
   status: approved
 
 - id: online_defamation
@@ -444,6 +491,7 @@
   diet_exclude: []
   wiki_articles: [誹謗中傷, 虚偽報道, 偽情報, フェイクニュース]
   wiki_created: 2004-03-01
+  trends_term: 誹謗中傷
   status: approved
 
 - id: tariffs
@@ -463,6 +511,7 @@
   diet_exclude: []
   wiki_articles: [北朝鮮による日本人拉致問題, 北朝鮮拉致問題, 拉致問題]
   wiki_created: 2003-11-07
+  trends_term: 北朝鮮による日本人拉致問題
   status: approved
 
 - id: northern_territories
@@ -472,6 +521,7 @@
   diet_exclude: []
   wiki_articles: [北方領土問題]
   wiki_created: 2003-10-21
+  trends_term: 北方領土問題
   status: approved
 
 - id: senkaku
@@ -481,6 +531,7 @@
   diet_exclude: []
   wiki_articles: [尖閣諸島問題, 尖閣諸島]
   wiki_created: 2005-02-28
+  trends_term: 尖閣諸島問題
   status: approved
 
 - id: ukraine
@@ -500,6 +551,7 @@
   diet_exclude: []
   wiki_articles: [核兵器禁止条約, 核軍縮]
   wiki_created: 2008-05-28
+  trends_term: 核兵器禁止条約
   status: approved
 
 - id: constitution
@@ -509,6 +561,7 @@
   diet_exclude: []
   wiki_articles: [憲法改正, 日本国憲法第9条, 憲法改正論議, 日本における憲法改正の議論]
   wiki_created: 2003-10-17
+  trends_term: 憲法改正
   status: approved
 
 - id: political_funds
@@ -528,6 +581,7 @@
   diet_exclude: []
   wiki_articles: [皇位継承問題, 皇位継承, 女性宮家, 女性天皇, 女系天皇, "皇位継承問題 (平成)"]
   wiki_created: 2005-11-22
+  trends_term: 皇位継承問題
   status: approved
 
 - id: megaquake
@@ -537,6 +591,7 @@
   diet_exclude: []
   wiki_articles: [南海トラフ巨大地震, 南関東直下地震, 南海トラフ地震に関連する情報, 南海トラフ地震, 首都直下地震, 南海トラフ地震臨時情報]
   wiki_created: 2005-06-14
+  trends_term: 南海トラフ巨大地震
   status: approved
 
 - id: heavy_rain
@@ -546,5 +601,6 @@
   diet_exclude: []
   wiki_articles: [集中豪雨, 線状降水帯, 水害, 洪水]
   wiki_created: 2004-07-13
+  trends_term: 集中豪雨
   status: approved
   validation: true
