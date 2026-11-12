@@ -1,0 +1,29 @@
+# 注目 A と注目ショック D の設定。定義は docs/design.md 4章と
+# reports/analysis_plan.md 3.2〜3.3節による。
+#
+# 件数の表は period の週（月曜の日付）で数える。週は月曜始まり・日曜終わりで、
+# 閲覧数の日付（UTC）のまま週に割り当てる。
+
+period:
+  first_week: 2016-01-04
+  last_week: 2026-08-24
+
+# 中央絶対偏差を標準偏差の尺度にそろえる係数。
+robust_scale: 1.4826
+
+# 主仕様。
+main:
+  threshold: 3
+  baseline_weeks: 8
+  # 未決の点。1 なら A = log((V + 1) / T)。0 なら A = log(V / T) で、V = 0 の週は欠測。
+  log_offset: 1
+  # 未決の点。記事名が論点の合計に加わった週から、この週数のあいだはショックとしない。
+  # 0 なら条件なし。分析期間の最初の週から合計に入っている記事名には当てはめない。
+  new_article_quarantine_weeks: 8
+
+# 頑健性の確認と未決の点の比較に使う組み合わせ。全組み合わせを検出する。
+grid:
+  threshold: [2.5, 3, 4]
+  baseline_weeks: [6, 8, 12]
+  log_offset: [1, 0]
+  new_article_quarantine_weeks: [8, 0]
