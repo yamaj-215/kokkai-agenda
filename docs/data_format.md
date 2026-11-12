@@ -388,6 +388,87 @@ APIだけの2,500件の原因は次のとおり。原因不明は0件だった�
 
 論点×記事名の162行のうち39行が、分析期間の途中から合計に加わった（2026-08-24の週より後に加わった1行を含む）。
 
+## 埋め込みの表
+
+全文のある期間（2023-11-01から2026-10-31）の、全文に含まれ `excluded` が false の発言を、文埋め込みのモデルでベクトルにする。発言を断片に分けて断片ごとに埋め込み、論点との類似度を発言ごとにまとめる。モデルの選び方、断片の分け方、論点の表し方、閾値の決め方は `docs/embedding.md` に、設定は `config/embedding.yaml` にある。コマンドは `python -m kokkai_agenda.embedding` の `embed`（埋め込み）と `similarity`（類似度と閾値）で、出力は `data/interim/embeddings/` に書く。どれも Git の管理外である。
+
+| ファイル | 内容 | 行の単位 | キー |
+|---|---|---|---|
+| `manifest.json` | モデル名、リビジョン、断片の長さ、対象の件数と発言IDの並びのハッシュ | | |
+| `targets.parquet` | 対象の発言と、入る shard の番号 | 発言 | `speech_id` |
+| `shards/shard_NNNNN.npy` | 断片の埋め込み | 断片 | 行番号 |
+| `shards/shard_NNNNN.parquet` | 断片の索引 | 断片 | `row` |
+| `speech_topic_similarity.parquet` | 発言×論点の類似度（横持ち） | 発言 | `speech_id` |
+| `embedding_thresholds.parquet` | 論点ごとの閾値と、キーワード一致との重なりの件数 | 論点 | `topic_id` |
+| `embedding_matches.parquet` | キーワードに一致したか、閾値以上の、発言×論点 | 発言×論点 | `topic_id`, `speech_id` |
+
+ほかに、確認用の `embedding_report.json`（件数の集計）、`model_comparison.json`（モデルの比較）、`run.log`（実行の記録）を同じ場所に書く。
+
+### 対象と shard
+
+対象の発言は、本文の表（`speech_text.parquet`）に現れる順に並べ、先頭から2,000件ずつ shard に分ける。`targets.parquet` はこの並びのとおりで、`shard` は0から始まる。shard は計算と再開の単位である。断片の埋め込み（`.npy`）を書いてから索引（`.parquet`）を書き、索引があれば完了とみなす。どちらも一時ファイルに書いてから名前を変えるので、途中で止まっても書きかけのファイルは完了に見えない。`embed` をもう一度動かすと、完了していない shard だけを計算する。
+
+`manifest.json` の内容（モデル、リビジョン、断片の長さ、shard の大きさ、期間、対象の件数と発言IDの並びの SHA-256）が設定や入力と違うときは、続きを計算せずに止める。違う設定の埋め込みが混ざるのを防ぐためである。
+
+### `shards/shard_NNNNN.npy` と `.parquet`
+
+`.npy` は NumPy の形式で、形は（断片の数, 次元）、型は float16 である。各行は長さ1に正規化してから float16 に丸めた。内積がそのままコサイン類似度になる。次元はモデルによる（ruri-v3-30m は256）。
+
+索引の表の1行が `.npy` の1行に対応する。行は発言の並び（`targets.parquet` の順）、発言の中では断片の順である。断片が0個の発言（冒頭の呼称のほかに本文がない）は索引に現れない。
+
+| 列 | 型 | 意味 |
+|---|---|---|
+| `speech_id` | string | 発言ID |
+| `chunk_index` | int32 | 発言の中での断片の番号。0から |
+| `char_start` | int32 | 断片の始まり。本文の表の `text` の中の位置（0から、Python の文字の位置） |
+| `char_end` | int32 | 断片の終わり（その位置を含まない） |
+| `n_tokens` | int32 | 前置きの文字列と特別なトークンを含めたトークン数。切り詰める前の数 |
+| `row` | int32 | `.npy` の行番号 |
+
+本文の位置を持つので、断片の文字列は本文の表から取り出せる。埋め込みのファイルに本文は入れていない。
+
+### `speech_topic_similarity.parquet`
+
+1発言1行で、論点ごとの類似度を列に持つ横持ちの表である。全組み合わせ（約29万発言×55論点）でも float32 で約65MBなので、間引かずに全部持つ。縦持ちにすると発言IDの文字列が55回繰り返され、ファイルもメモリも大きくなる。行は `speech_id` の順に並べる。
+
+| 列 | 型 | 意味 |
+|---|---|---|
+| `speech_id` | string | 発言ID |
+| `n_chunks` | int32 | 断片の数 |
+| 論点の id（55列） | float32 | 発言と論点の類似度。断片ごとのコサイン類似度の最大値。断片が0個なら null |
+
+論点の列は `config/topics.yaml` の順に並べる。
+
+### `embedding_thresholds.parquet`
+
+行は `topic_id` の順である。
+
+| 列 | 型 | 意味 |
+|---|---|---|
+| `topic_id` | string | 論点の id |
+| `validation` | bool | 検証用の10論点なら true |
+| `n_targets` | int32 | 類似度のある対象の発言数 |
+| `n_keyword` | int32 | キーワードに一致した対象の発言数（`diet_index` と同じ判定） |
+| `quantile` | float64 | 閾値に使った分位点 |
+| `threshold` | float32 | 閾値。一致が少なく決めなかった論点は null |
+| `n_above` | int32 | 類似度が閾値以上の発言数 |
+| `n_both` | int32 | 閾値以上で、キーワードにも一致 |
+| `n_keyword_only` | int32 | キーワードには一致するが、閾値未満 |
+| `n_embedding_only` | int32 | 閾値以上だが、キーワードには一致しない |
+| `auc_keyword` | float64 | キーワードの一致を類似度でどれだけ並べ分けられるか（AUC） |
+
+### `embedding_matches.parquet`
+
+キーワードに一致したか、類似度が閾値以上の、発言×論点だけを持つ。行は `topic_id`、`speech_id` の順である。検証標本の層（`docs/design.md` 6.1節）はこの表から作れる。
+
+| 列 | 型 | 意味 |
+|---|---|---|
+| `topic_id` | string | 論点の id |
+| `speech_id` | string | 発言ID |
+| `similarity` | float32 | 類似度 |
+| `keyword_match` | bool | キーワードに一致 |
+| `above_threshold` | bool | 類似度が閾値以上 |
+
 ## 再現性
 
 生データの読み込みはファイルのパスの順、出力の行の順序はキーの順に固定している。乱数は使っていない。実データで発言の表と閲覧数の表を2回作り、ファイルのハッシュが一致することを確かめた。テストでも、作り物のデータを2回処理して同じバイト列になることを確かめている。国会側の指標の表も、実データで2回作ってファイルのハッシュが一致することと、テストで同じ入力から同じバイト列ができることを確かめた。

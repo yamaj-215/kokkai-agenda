@@ -1,0 +1,52 @@
+# 文埋め込みによる国会側の副指標の設定。決め方の理由は docs/embedding.md に書いた。
+
+# 対象は、全文のある期間の、全文に含まれ excluded が false の発言。
+period:
+  start: 2023-11-01
+  end: 2026-10-31
+
+# 発言は冒頭の呼称を除き、文の切れ目で max_chars 字以内の断片に分ける。
+chunk:
+  max_chars: 500
+
+# 全件の計算に使うモデル。candidates の name のどれか。
+model: cl-nagoya/ruri-v3-30m
+
+# 比べた候補。revision は Hugging Face Hub のコミットのハッシュで固定する。
+# prefix はモデルの配布元が指定する、検索の問いと文書の前につける文字列。
+candidates:
+  - name: cl-nagoya/ruri-v3-30m
+    revision: 24899e5de370b56d179604a007c0d727bf144504
+    license: apache-2.0
+    query_prefix: "検索クエリ: "
+    document_prefix: "検索文書: "
+    max_seq_length: 512
+  - name: intfloat/multilingual-e5-small
+    revision: 614241f622f53c4eeff9890bdc4f31cfecc418b3
+    license: mit
+    query_prefix: "query: "
+    document_prefix: "passage: "
+    max_seq_length: 512
+
+batch_size: 32
+# 途中で止まったときの再開の単位（発言の数）。
+shard_size: 2000
+
+# モデルの比較。標本は検証用でない論点だけから作る。
+# 選び方は比べる前に決めた。キーワードを伏せた発言での AUC の平均が高いほうを選ぶ。
+# 差が min_auc_difference 未満なら、全件の見積もり時間が短いほうを選ぶ。
+# どちらでも、全件の見積もりが max_full_hours を超えるモデルは選ばない。
+compare:
+  seed: 20261112
+  positives_per_topic: 15
+  negatives: 1000
+  mask: "□"
+  min_auc_difference: 0.02
+  max_full_hours: 12
+
+# 類似度の閾値。論点ごとに、キーワードに一致した対象発言の類似度の分位点を閾値にする。
+# 一致が min_keyword_matches 件未満の論点は閾値を決めない。
+threshold:
+  quantile: 0.5
+  sensitivity_quantiles: [0.25, 0.75]
+  min_keyword_matches: 20
