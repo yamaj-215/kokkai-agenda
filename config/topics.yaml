@@ -3,6 +3,7 @@
 # wiki_articles には現在の記事名と転送元を並べる。wiki_created は先頭の記事の初版の日付（2026-11-11に確認）。履歴が別のページに分離されている記事は、分離先の初版の日付。
 # 記事名ごとの初版の日と、履歴が別のページにある記事名の扱いは config/preprocess.yaml にある。
 # trends_term は Google Trends で書き出すときの検索語。先頭の記事名から括弧の曖昧さ回避を除いたもので、「トピック」ではなく「検索語句」として使う。
+# 記事名が検索語として使われにくい6論点は、書き出しを始める前（2026-11-12）に一般的な語に替えた。替えた論点には行末に元の記事名を書いてある。
 # validation: true は、測定の妥当性を確かめる10論点。
 
 - id: consumption_tax
@@ -236,7 +237,7 @@
   diet_exclude: []
   wiki_articles: [ALPS処理水]
   wiki_created: 2022-12-26
-  trends_term: ALPS処理水
+  trends_term: 処理水  # 記事名は「ALPS処理水」。検索語としては使われにくいので替えた
   status: approved
 
 - id: foreign_workers
@@ -246,7 +247,7 @@
   diet_exclude: []
   wiki_articles: [技能実習制度, 特定技能, 外国人労働者, 育成就労制度]
   wiki_created: 2005-11-28
-  trends_term: 技能実習制度
+  trends_term: 技能実習生  # 記事名は「技能実習制度」。検索語としては使われにくいので替えた
   status: approved
   validation: true
 
@@ -439,7 +440,7 @@
   diet_exclude: []
   wiki_articles: [北朝鮮によるミサイル発射実験, 全国瞬時警報システム, 弾道ミサイル]
   wiki_created: 2006-07-05
-  trends_term: 北朝鮮によるミサイル発射実験
+  trends_term: 北朝鮮 ミサイル  # 記事名は「北朝鮮によるミサイル発射実験」。検索語としては使われにくいので替えた
   status: approved
   validation: true
 
@@ -450,7 +451,7 @@
   diet_exclude: []
   wiki_articles: [普天間基地移設問題, 普天間飛行場, 辺野古]
   wiki_created: 2010-01-04
-  trends_term: 普天間基地移設問題
+  trends_term: 辺野古  # 記事名は「普天間基地移設問題」。検索語としては使われにくいので替えた
   status: approved
 
 - id: ai
@@ -481,7 +482,7 @@
   diet_exclude: []
   wiki_articles: [個人番号, マイナンバーカード, マイナ保険証, 個人番号カード, マイナンバー]
   wiki_created: 2014-12-21
-  trends_term: 個人番号
+  trends_term: マイナンバー  # 記事名は「個人番号」。検索語としては使われにくいので替えた
   status: approved
 
 - id: online_defamation
@@ -511,7 +512,7 @@
   diet_exclude: []
   wiki_articles: [北朝鮮による日本人拉致問題, 北朝鮮拉致問題, 拉致問題]
   wiki_created: 2003-11-07
-  trends_term: 北朝鮮による日本人拉致問題
+  trends_term: 拉致問題  # 記事名は「北朝鮮による日本人拉致問題」。検索語としては使われにくいので替えた
   status: approved
 
 - id: northern_territories
