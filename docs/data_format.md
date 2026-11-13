@@ -488,6 +488,157 @@ Trends の週は日曜に始まる。このプロジェクトの週は月曜に�
 
 `trends_chain_report.json` に、件数の集計と、使った閾値（20、3）を書く。2026-11-12の書き出しで実行した結果は `reports/trends_chain.md` にある。同じ入力から2回作り、4つのファイルのハッシュが一致することを確かめた。テストでも同じ入力から同じバイト列ができることを確かめている。
 
+## 埋め込みの表
+
+全文のある期間（2023-11-01から2026-10-31）の、全文に含まれ `excluded` が false の発言を、文埋め込みのモデルでベクトルにする。発言を断片に分けて断片ごとに埋め込み、論点との類似度を発言ごとにまとめる。モデルの選び方、断片の分け方、論点の表し方、閾値の決め方は `docs/embedding.md` に、設定は `config/embedding.yaml` にある。コマンドは `python -m kokkai_agenda.embedding` の `embed`（埋め込み）と `similarity`（類似度と閾値）で、出力は `data/interim/embeddings/` に書く。どれも Git の管理外である。
+
+| ファイル | 内容 | 行の単位 | キー |
+|---|---|---|---|
+| `manifest.json` | モデル名、リビジョン、断片の長さ、対象の件数と発言IDの並びのハッシュ | | |
+| `targets.parquet` | 対象の発言と、入る shard の番号 | 発言 | `speech_id` |
+| `shards/shard_NNNNN.npy` | 断片の埋め込み | 断片 | 行番号 |
+| `shards/shard_NNNNN.parquet` | 断片の索引 | 断片 | `row` |
+| `speech_topic_similarity.parquet` | 発言×論点の類似度（横持ち） | 発言 | `speech_id` |
+| `embedding_thresholds.parquet` | 論点ごとの閾値と、キーワード一致との重なりの件数 | 論点 | `topic_id` |
+| `embedding_matches.parquet` | キーワードに一致したか、閾値以上の、発言×論点 | 発言×論点 | `topic_id`, `speech_id` |
+
+ほかに、確認用の `embedding_report.json`（件数の集計）、`model_comparison.json`（モデルの比較）、`run.log`（実行の記録）を同じ場所に書く。
+
+### 対象と shard
+
+対象の発言は、本文の表（`speech_text.parquet`）に現れる順に並べ、先頭から2,000件ずつ shard に分ける。`targets.parquet` はこの並びのとおりで、`shard` は0から始まる。shard は計算と再開の単位である。断片の埋め込み（`.npy`）を書いてから索引（`.parquet`）を書き、索引があれば完了とみなす。どちらも一時ファイルに書いてから名前を変えるので、途中で止まっても書きかけのファイルは完了に見えない。`embed` をもう一度動かすと、完了していない shard だけを計算する。
+
+`manifest.json` の内容（モデル、リビジョン、断片の長さ、shard の大きさ、期間、対象の件数と発言IDの並びの SHA-256）が設定や入力と違うときは、続きを計算せずに止める。違う設定の埋め込みが混ざるのを防ぐためである。
+
+### `shards/shard_NNNNN.npy` と `.parquet`
+
+`.npy` は NumPy の形式で、形は（断片の数, 次元）、型は float16 である。各行は長さ1に正規化してから float16 に丸めた。内積がそのままコサイン類似度になる。次元はモデルによる（ruri-v3-30m は256）。
+
+索引の表の1行が `.npy` の1行に対応する。行は発言の並び（`targets.parquet` の順）、発言の中では断片の順である。断片が0個の発言（冒頭の呼称のほかに本文がない）は索引に現れない。全件では294,114発言が430,118個の断片になり、断片が0個の発言はなかった。shard は148個で、.npy と索引を合わせて計約225MBである。
+
+| 列 | 型 | 意味 |
+|---|---|---|
+| `speech_id` | string | 発言ID |
+| `chunk_index` | int32 | 発言の中での断片の番号。0から |
+| `char_start` | int32 | 断片の始まり。本文の表の `text` の中の位置（0から、Python の文字の位置） |
+| `char_end` | int32 | 断片の終わり（その位置を含まない） |
+| `n_tokens` | int32 | 前置きの文字列と特別なトークンを含めたトークン数。切り詰める前の数 |
+| `row` | int32 | `.npy` の行番号 |
+
+本文の位置を持つので、断片の文字列は本文の表から取り出せる。埋め込みのファイルに本文は入れていない。
+
+### `speech_topic_similarity.parquet`
+
+1発言1行で、論点ごとの類似度を列に持つ横持ちの表である。全組み合わせ（294,114発言×55論点）でも float32 で約65MB、ファイルは約81MBなので、間引かずに全部持つ。縦持ちにすると発言IDの文字列が55回繰り返され、ファイルもメモリも大きくなる。行は `speech_id` の順に並べる。
+
+| 列 | 型 | 意味 |
+|---|---|---|
+| `speech_id` | string | 発言ID |
+| `n_chunks` | int32 | 断片の数 |
+| 論点の id（55列） | float32 | 発言と論点の類似度。断片ごとのコサイン類似度の最大値。断片が0個なら null |
+
+論点の列は `config/topics.yaml` の順に並べる。
+
+### `embedding_thresholds.parquet`
+
+行は `topic_id` の順である。
+
+| 列 | 型 | 意味 |
+|---|---|---|
+| `topic_id` | string | 論点の id |
+| `validation` | bool | 検証用の10論点なら true |
+| `n_targets` | int32 | 類似度のある対象の発言数 |
+| `n_keyword` | int32 | キーワードに一致した対象の発言数（`diet_index` と同じ判定。全角と半角を NFKC でそろえてから照合する） |
+| `quantile` | float64 | 閾値に使った分位点 |
+| `threshold` | float32 | 閾値。一致が少なく決めなかった論点は null |
+| `n_above` | int32 | 類似度が閾値以上の発言数 |
+| `n_both` | int32 | 閾値以上で、キーワードにも一致 |
+| `n_keyword_only` | int32 | キーワードには一致するが、閾値未満 |
+| `n_embedding_only` | int32 | 閾値以上だが、キーワードには一致しない |
+| `auc_keyword` | float64 | キーワードの一致を類似度でどれだけ並べ分けられるか（AUC） |
+
+### `embedding_matches.parquet`
+
+キーワードに一致したか、類似度が閾値以上の、発言×論点だけを持つ。行は `topic_id`、`speech_id` の順である。検証標本の層（`docs/design.md` 6.1節）はこの表から作れる。2026-11-13の計算では120,373行（キーワード一致65,157、埋め込みだけ55,216）だった。
+
+| 列 | 型 | 意味 |
+|---|---|---|
+| `topic_id` | string | 論点の id |
+| `speech_id` | string | 発言ID |
+| `similarity` | float32 | 類似度 |
+| `keyword_match` | bool | キーワードに一致 |
+| `above_threshold` | bool | 類似度が閾値以上 |
+
+## 検証標本の表
+
+検証用の10論点の標本と、ラベルの記録の形式である。設計は `annotation/sampling.md`、コマンドは `python -m kokkai_agenda.annotate` の `sample`（標本を抜く）、`label`（端末でラベルをつける）、`status`（進み具合）にある。標本の表は `data/interim/annotation/` に書き、Git の管理外である。ラベルの記録だけが `annotation/` に入る。
+
+| ファイル | 内容 | 行の単位 | キー |
+|---|---|---|---|
+| `sample_key.parquet` | 鍵の表。層、抽出確率などを含む | 標本の項目 | `item_id` |
+| `label_items.parquet` | ラベルづけ用の表。本文を含み、層を含まない | 標本の項目 | `item_id` |
+| `sample_strata.csv` | 論点×層の大きさと抽出数 | 論点×層 | `topic_id`, `stratum` |
+| `sample_report.json` | 件数、不足した層、本標本の文字数の要約 | | |
+| `annotation/labels_{名前}.csv` | 判定の記録。本文を含まない | 項目×回 | `item_id`, `round` |
+
+項目は発言×論点の組で、`item_id` は提示の順番の通し番号（`i0001` から `i0400`）である。番号から論点や層はわからない。
+
+### `sample_key.parquet`
+
+行は論点（設定ファイルの順）、層、本標本か予備か、発言IDの順に並べる。ラベルをつけ終えるまで、ラベルをつける人は見ない。
+
+| 列 | 型 | 意味 |
+|---|---|---|
+| `item_id` | string | 項目の ID |
+| `topic_id` | string | 論点の id |
+| `speech_id` | string | 発言ID |
+| `stratum` | string | 層。A はキーワードに一致、B は一致せず類似度が閾値以上、C はそれ以外 |
+| `stratum_size` | int32 | その論点での層の大きさ（発言数） |
+| `n_drawn` | int32 | その層から、この標本（本標本か予備）に抜いた件数 |
+| `inclusion_prob` | float64 | 抽出確率。`n_drawn` を `stratum_size` で割った値 |
+| `sample_set` | string | `main`（本標本）か `reserve`（予備） |
+| `similarity` | float32 | その論点との類似度。欠測は null |
+| `keyword_match` | bool | キーワードに一致したか |
+| `in_round2` | bool | 2回目の判定の50件に入っているか（本標本だけ） |
+
+層の大きさが抽出数より小さいときは、あるだけ取る。`n_drawn` が計画の件数（本標本は論点×層ごとに15、10、5、予備は5、3、2）より小さければ、その層が不足している。
+
+### `label_items.parquet`
+
+行は `sample_set`、`order` の順に並べる。層、キーワード一致、類似度、抽出確率は入れない。
+
+| 列 | 型 | 意味 |
+|---|---|---|
+| `item_id` | string | 項目の ID |
+| `topic_id` | string | 論点の id |
+| `topic_name` | string | 論点名 |
+| `speech_id` | string | 発言ID |
+| `text` | string | 本文（`speech_text.parquet` の `text`） |
+| `n_chars` | int32 | 本文の文字数（`speeches.parquet` の `n_chars`） |
+| `meeting_date` | date32 | 会議の開催日 |
+| `house` | string | 院名 |
+| `meeting_name` | string | 会議名 |
+| `sample_set` | string | `main` か `reserve` |
+| `order` | int32 | 1回目の提示の順番。`sample_set` ごとに1から |
+| `order_round2` | int32 | 2回目の提示の順番。2回目の対象でなければ null |
+
+論点の範囲の1文は、`annotation/codebook.md` の「論点ごとの範囲」から端末の道具が読む。表には持たない。
+
+### `labels_{名前}.csv`
+
+1項目×1回につき1行である。判定を直すと、その行を置き換える。1件ごとに保存し、全体を一時ファイルに書いてから置き換える。
+
+| 列 | 型 | 意味 |
+|---|---|---|
+| `item_id` | string | 項目の ID |
+| `label` | int | 2 議論している、1 触れているだけ、0 関係ない |
+| `unsure` | int | 迷った印がつけば1、そうでなければ0 |
+| `reason` | string | 迷った理由。なければ空 |
+| `labeled_at` | string | 判定した日時（ISO 8601、時差つき） |
+| `round` | int | 1回目は1、2回目は2 |
+
+2回目は別の行に保存し、1回目の値は画面に出さない。あとまわしにした項目は、記録に残らない。
+
 ## 再現性
 
 生データの読み込みはファイルのパスの順、出力の行の順序はキーの順に固定している。乱数は使っていない。実データで発言の表と閲覧数の表を2回作り、ファイルのハッシュが一致することを確かめた。テストでも、作り物のデータを2回処理して同じバイト列になることを確かめている。国会側の指標の表も、実データで2回作ってファイルのハッシュが一致することと、テストで同じ入力から同じバイト列ができることを確かめた。
