@@ -553,14 +553,18 @@ def keyword_threshold(
 def keyword_matrix(
     texts: Iterable[tuple[str, str]], index: dict[str, int], topics: list[Topic]
 ) -> np.ndarray:
-    """発言×論点のキーワード一致（diet_index と同じ判定）。"""
+    """発言×論点のキーワード一致（diet_index と同じ判定）。
+
+    全角と半角をそろえる正規化は、発言ごとに1回だけかける。
+    """
     out = np.zeros((len(index), len(topics)), dtype=bool)
     for sid, text in texts:
         i = index.get(sid)
         if i is None:
             continue
+        norm = di.normalize(text)
         for j, t in enumerate(topics):
-            out[i, j] = di.topic_match(text, t.rule)
+            out[i, j] = di.topic_match(norm, t.rule, normalized=True)
     return out
 
 
