@@ -276,6 +276,16 @@ def test_keyword_threshold():
     assert em.keyword_threshold(v, 0.5, 4) is None
 
 
+def test_keyword_matrix_normalizes_width(tmp_path: Path):
+    p = tmp_path / "topics.yaml"
+    topic = {**TOPICS[0], "id": "ai", "name": "人工知能", "diet_keywords": ["生成AI"]}
+    p.write_text(yaml.safe_dump([topic], allow_unicode=True), encoding="utf-8")
+    topics = em.load_topics(p)
+    texts = [("a", "生成ＡＩの利用"), ("b", "生成AIの利用"), ("c", "別の話")]
+    out = em.keyword_matrix(texts, {"a": 0, "b": 1, "c": 2}, topics)
+    assert out[:, 0].tolist() == [True, True, False]
+
+
 def test_mask_keywords_longest_first():
     assert em.mask_keywords("消費税と消費", ["消費", "消費税"], "□") == "□と□"
 
