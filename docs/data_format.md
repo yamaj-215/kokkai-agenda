@@ -481,6 +481,76 @@ APIだけの2,500件の原因は次のとおり。原因不明は0件だった�
 | `keyword_match` | bool | キーワードに一致 |
 | `above_threshold` | bool | 類似度が閾値以上 |
 
+## 検証標本の表
+
+検証用の10論点の標本と、ラベルの記録の形式である。設計は `annotation/sampling.md`、コマンドは `python -m kokkai_agenda.annotate` の `sample`（標本を抜く）、`label`（端末でラベルをつける）、`status`（進み具合）にある。標本の表は `data/interim/annotation/` に書き、Git の管理外である。ラベルの記録だけが `annotation/` に入る。
+
+| ファイル | 内容 | 行の単位 | キー |
+|---|---|---|---|
+| `sample_key.parquet` | 鍵の表。層、抽出確率などを含む | 標本の項目 | `item_id` |
+| `label_items.parquet` | ラベルづけ用の表。本文を含み、層を含まない | 標本の項目 | `item_id` |
+| `sample_strata.csv` | 論点×層の大きさと抽出数 | 論点×層 | `topic_id`, `stratum` |
+| `sample_report.json` | 件数、不足した層、本標本の文字数の要約 | | |
+| `annotation/labels_{名前}.csv` | 判定の記録。本文を含まない | 項目×回 | `item_id`, `round` |
+
+項目は発言×論点の組で、`item_id` は提示の順番の通し番号（`i0001` から `i0400`）である。番号から論点や層はわからない。
+
+### `sample_key.parquet`
+
+行は論点（設定ファイルの順）、層、本標本か予備か、発言IDの順に並べる。ラベルをつけ終えるまで、ラベルをつける人は見ない。
+
+| 列 | 型 | 意味 |
+|---|---|---|
+| `item_id` | string | 項目の ID |
+| `topic_id` | string | 論点の id |
+| `speech_id` | string | 発言ID |
+| `stratum` | string | 層。A はキーワードに一致、B は一致せず類似度が閾値以上、C はそれ以外 |
+| `stratum_size` | int32 | その論点での層の大きさ（発言数） |
+| `n_drawn` | int32 | その層から、この標本（本標本か予備）に抜いた件数 |
+| `inclusion_prob` | float64 | 抽出確率。`n_drawn` を `stratum_size` で割った値 |
+| `sample_set` | string | `main`（本標本）か `reserve`（予備） |
+| `similarity` | float32 | その論点との類似度。欠測は null |
+| `keyword_match` | bool | キーワードに一致したか |
+| `in_round2` | bool | 2回目の判定の50件に入っているか（本標本だけ） |
+
+層の大きさが抽出数より小さいときは、あるだけ取る。`n_drawn` が計画の件数（本標本は論点×層ごとに15、10、5、予備は5、3、2）より小さければ、その層が不足している。
+
+### `label_items.parquet`
+
+行は `sample_set`、`order` の順に並べる。層、キーワード一致、類似度、抽出確率は入れない。
+
+| 列 | 型 | 意味 |
+|---|---|---|
+| `item_id` | string | 項目の ID |
+| `topic_id` | string | 論点の id |
+| `topic_name` | string | 論点名 |
+| `speech_id` | string | 発言ID |
+| `text` | string | 本文（`speech_text.parquet` の `text`） |
+| `n_chars` | int32 | 本文の文字数（`speeches.parquet` の `n_chars`） |
+| `meeting_date` | date32 | 会議の開催日 |
+| `house` | string | 院名 |
+| `meeting_name` | string | 会議名 |
+| `sample_set` | string | `main` か `reserve` |
+| `order` | int32 | 1回目の提示の順番。`sample_set` ごとに1から |
+| `order_round2` | int32 | 2回目の提示の順番。2回目の対象でなければ null |
+
+論点の範囲の1文は、`annotation/codebook.md` の「論点ごとの範囲」から端末の道具が読む。表には持たない。
+
+### `labels_{名前}.csv`
+
+1項目×1回につき1行である。判定を直すと、その行を置き換える。1件ごとに保存し、全体を一時ファイルに書いてから置き換える。
+
+| 列 | 型 | 意味 |
+|---|---|---|
+| `item_id` | string | 項目の ID |
+| `label` | int | 2 議論している、1 触れているだけ、0 関係ない |
+| `unsure` | int | 迷った印がつけば1、そうでなければ0 |
+| `reason` | string | 迷った理由。なければ空 |
+| `labeled_at` | string | 判定した日時（ISO 8601、時差つき） |
+| `round` | int | 1回目は1、2回目は2 |
+
+2回目は別の行に保存し、1回目の値は画面に出さない。あとまわしにした項目は、記録に残らない。
+
 ## 再現性
 
 生データの読み込みはファイルのパスの順、出力の行の順序はキーの順に固定している。乱数は使っていない。実データで発言の表と閲覧数の表を2回作り、ファイルのハッシュが一致することを確かめた。テストでも、作り物のデータを2回処理して同じバイト列になることを確かめている。国会側の指標の表も、実データで2回作ってファイルのハッシュが一致することと、テストで同じ入力から同じバイト列ができることを確かめた。
