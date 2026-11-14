@@ -102,7 +102,7 @@ def test_actual_config_loads():
         Path(__file__).resolve().parents[1] / "config" / "topics.yaml"
     )
     assert len(rules) == 55
-    assert sum(1 for r in rules if r.exclude) == 1
+    assert sum(1 for r in rules if r.exclude) == 2
 
 
 # ---------------------------------------------------------------- 作り物の入力

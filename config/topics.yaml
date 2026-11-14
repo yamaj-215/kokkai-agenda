@@ -5,6 +5,8 @@
 # trends_term は Google Trends で書き出すときの検索語。先頭の記事名から括弧の曖昧さ回避を除いたもので、「トピック」ではなく「検索語句」として使う。
 # 記事名が検索語として使われにくい6論点は、書き出しを始める前（2026-11-12）に一般的な語に替えた。替えた論点には行末に元の記事名を書いてある。
 # validation: true は、測定の妥当性を確かめる10論点。
+# 2026-11-14、検証の結果を受けて ai、nuclear_power、nk_missiles の diet_keywords と、ai、bullying の diet_exclude を直した。
+# main_analysis: false は、主分析から外す論点（birthrate、bullying、nk_missiles）。経緯は reports/analysis_plan.md 11節にある。
 
 - id: consumption_tax
   name: 消費税
@@ -172,12 +174,13 @@
   name: いじめ
   field: 教育
   diet_keywords: [いじめ]
-  diet_exclude: [弱い者いじめ]
+  diet_exclude: [弱い者いじめ, 下請いじめ, 自治体いじめ]
   wiki_articles: [いじめ, ネットいじめ]
   wiki_created: 2004-05-07
   trends_term: いじめ
   status: approved
   validation: true
+  main_analysis: false
 
 - id: school_refusal
   name: 不登校
@@ -212,7 +215,7 @@
 - id: nuclear_power
   name: 原子力発電
   field: エネルギー
-  diet_keywords: [原子力発電, 原発再稼働, 原発の再稼働, 脱原発, 原発ゼロ]
+  diet_keywords: [原子力発電, 原発再稼働, 原発の再稼働, 脱原発, 原発ゼロ, 原発]
   diet_exclude: []
   wiki_articles: [原子力発電, 日本の原子力発電所, 原子力撤廃, 原子力発電所, 脱原発]
   wiki_created: 2003-04-13
@@ -362,6 +365,7 @@
   trends_term: 少子化
   status: approved
   validation: true
+  main_analysis: false
 
 - id: childcare_waitlist
   name: 待機児童
@@ -436,13 +440,14 @@
 - id: nk_missiles
   name: 北朝鮮のミサイル発射
   field: 防衛
-  diet_keywords: [弾道ミサイル, 北朝鮮のミサイル, ミサイル発射]
+  diet_keywords: [弾道ミサイル, 北朝鮮のミサイル, ミサイル発射, "核・ミサイル", "核、ミサイル"]
   diet_exclude: []
   wiki_articles: [北朝鮮によるミサイル発射実験, 全国瞬時警報システム, 弾道ミサイル]
   wiki_created: 2006-07-05
   trends_term: 北朝鮮 ミサイル  # 記事名は「北朝鮮によるミサイル発射実験」。検索語としては使われにくいので替えた
   status: approved
   validation: true
+  main_analysis: false
 
 - id: futenma
   name: 普天間飛行場の移設
@@ -457,8 +462,8 @@
 - id: ai
   name: 人工知能
   field: "科学技術・通信"
-  diet_keywords: [人工知能, 生成AI]
-  diet_exclude: []
+  diet_keywords: [人工知能, 生成AI, AI]
+  diet_exclude: [USAID, UNAIDS, AIIB, AIST, NAVAIR]
   wiki_articles: [人工知能, 生成的人工知能, 生成AI]
   wiki_created: 2002-11-19
   trends_term: 人工知能
