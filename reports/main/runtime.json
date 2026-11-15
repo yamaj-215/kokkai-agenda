@@ -1,0 +1,51 @@
+{
+ "main52": {
+  "linear_sec": 1.662672299949918,
+  "bootstrap_sec": 1.5160769000067376,
+  "poisson_sec": 5.517468900012318
+ },
+ "all55": {
+  "linear_sec": 1.4361387999961153,
+  "bootstrap_sec": 1.70626030000858,
+  "poisson_sec": 6.311605099996086
+ },
+ "in_session": {
+  "linear_sec": 0.7426260000211187,
+  "bootstrap_sec": 0.8318293999764137,
+  "poisson_sec": 3.89638340001693
+ },
+ "out_of_session": {
+  "linear_sec": 0.7830639999592677,
+  "bootstrap_sec": 1.1797301000333391,
+  "poisson_sec": 1.9189698999980465
+ },
+ "outside_politics": {
+  "linear_sec": 0.01298920001136139,
+  "bootstrap_sec": 0.04069970001000911,
+  "poisson_sec": 0.05642420001095161
+ },
+ "top30": {
+  "linear_sec": 0.02384500001790002,
+  "bootstrap_sec": 0.05347839999012649,
+  "poisson_sec": 0.12366800004383549
+ },
+ "top30_not_outside": {
+  "linear_sec": 0.012970599986147135,
+  "bootstrap_sec": 0.0373810000019148,
+  "poisson_sec": 0.07163670001318678
+ },
+ "excl_diet_first": {
+  "linear_sec": 1.0819127000286244,
+  "bootstrap_sec": 1.29385319998255,
+  "poisson_sec": 5.196076299995184
+ },
+ "excl_diet_first_peak": {
+  "linear_sec": 1.058629299979657,
+  "bootstrap_sec": 1.1800460999947973,
+  "poisson_sec": 5.131986100052018
+ },
+ "rq4_diet_to_attention": {
+  "linear_sec": 1.7564327000291087,
+  "bootstrap_sec": 1.8299849999602884
+ }
+}

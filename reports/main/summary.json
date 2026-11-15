@@ -1,0 +1,109 @@
+{
+ "panel": [
+  {
+   "file": "panel_v1.parquet",
+   "rows": 30580,
+   "sha256": "c8bac4f95fd7757e439928af432dd68a0ece12c2149338671cd60c77a6cdb15b"
+  },
+  {
+   "file": "panel_v1_daily.parquet",
+   "rows": 214060,
+   "sha256": "ea72637fc91a13edb5a48c8edf7d4326455731b41235891a22467025938bdc71"
+  },
+  {
+   "file": "panel_v1_shocks.parquet",
+   "rows": 41995,
+   "sha256": "b5adf06578e4a356c6e46571b2063f439c42d7145a7aab262f4985c81e627a49"
+  }
+ ],
+ "settings": {
+  "window": [
+   -8,
+   12
+  ],
+  "reference": -1,
+  "summary_horizons": [
+   1,
+   2,
+   3,
+   4
+  ],
+  "pretrend_horizons": [
+   -8,
+   -7,
+   -6,
+   -5,
+   -4,
+   -3,
+   -2
+  ],
+  "shock_weeks": [
+   "2016-02-29",
+   "2026-06-01"
+  ],
+  "boot_reps": 9999,
+  "boot_seed": 20261112,
+  "alpha": 0.05
+ },
+ "n_topics": {
+  "main52": 52,
+  "all55": 55
+ },
+ "stage_b": {
+  "stage": "B",
+  "summary": 1.164756752968151,
+  "boot_ci": [
+   0.2173846491512757,
+   2.1107618032375894
+  ],
+  "ci_excludes_zero": true,
+  "positive": true,
+  "pretrend_p": 0.6546572811247693,
+  "pretrend_rejected": false,
+  "met": true,
+  "verdict": "supported",
+  "ruled_out_above": null,
+  "ruled_out_below": null
+ },
+ "stage_c": {
+  "stage": "C",
+  "summary": 0.4484259035680649,
+  "boot_ci": [
+   -2.9792220928518436,
+   2.8848788596507555
+  ],
+  "ci_excludes_zero": false,
+  "positive": true,
+  "pretrend_p": 0.06038876712900174,
+  "pretrend_rejected": false,
+  "met": false,
+  "verdict": "cannot_judge",
+  "ruled_out_above": 2.8848788596507555,
+  "ruled_out_below": -2.9792220928518436
+ },
+ "linear_poisson_same_direction": true,
+ "within_week": {
+  "n_shocks_main52": 1116,
+  "n_diet_first": 22,
+  "n_diet_first_peak": 46,
+  "n_attention_day_defined": 894,
+  "n_diet_day_defined": 110
+ },
+ "rq4": {
+  "n_diet_shocks_main52": 793,
+  "n_diet_shocks_main52_in_window": 772,
+  "n_topics_with_diet_shock_in_window": 51,
+  "n_meeting_weeks_main52": 20540,
+  "n_eligible_weeks_main52": 20124,
+  "n_mad_zero_weeks_main52": 6899,
+  "spearman_mean_y_vs_n_shocks": 0.7162437788812102,
+  "spearman_share_zero_vs_n_shocks": -0.7877170180404917
+ },
+ "trigger_counts_main52": {
+  "不明": 3,
+  "国内の政策・政治の動き": 11,
+  "海外の出来事": 4,
+  "災害・事故": 7,
+  "記念日・定例行事": 1
+ }
+}

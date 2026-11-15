@@ -1394,9 +1394,8 @@ def plot_figures(coef_rows, est_rows, out_dir: Path) -> None:
     ax.axvline(0, color="#888888", linewidth=0.8)
     ax.set_yticks(ys)
     ax.set_yticklabels([r["label"] for r in rows], fontsize=8)
-    ax.set_xlabel(
-        "ショック後1〜4週の係数の平均（Y、発言1,000件あたり）とブートストラップの95%区間"
-    )
+    ax.set_xlabel("1〜4週の係数の平均（Y、発言1,000件あたり）と95%区間", fontsize=9)
+    ax.set_title("要約値（線形、ワイルドクラスタ・ブートストラップ）", fontsize=10)
     ax.grid(True, axis="x", linewidth=0.3, alpha=0.6)
     fig.tight_layout()
     fig.savefig(out_dir / "summary_forest.png", metadata={"Software": None})
