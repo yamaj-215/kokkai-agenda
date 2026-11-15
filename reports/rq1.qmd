@@ -1,0 +1,362 @@
+---
+title: "RQ1 注目と国会のどちらが先に動くか"
+lang: ja
+format:
+  html:
+    toc: true
+    embed-resources: true
+execute:
+  echo: false
+  warning: false
+jupyter: python3
+---
+
+```{python}
+#| label: setup
+import csv
+import json
+from pathlib import Path
+
+import yaml
+
+OUT = Path("rq1")
+S = json.loads((OUT / "summary.json").read_text(encoding="utf-8"))
+# 論点の表示名は設定ファイルから読む。
+N = {
+    t["id"]: t["name"]
+    for t in yaml.safe_load(Path("../config/topics.yaml").read_text(encoding="utf-8"))
+    if t.get("status") == "approved"
+}
+
+
+def read(name):
+    with (OUT / name).open(encoding="utf-8", newline="") as f:
+        return list(csv.DictReader(f))
+
+
+def num(x):
+    return None if x in (None, "") else float(x)
+
+
+def f2(x):
+    x = num(x) if isinstance(x, str) else x
+    return "—" if x is None else f"{x:.2f}"
+
+
+def f3(x):
+    x = num(x) if isinstance(x, str) else x
+    return "—" if x is None else f"{x:.3f}"
+
+
+def fp(x):
+    x = num(x) if isinstance(x, str) else x
+    if x is None:
+        return "—"
+    return f"{x:.4f}" if x >= 0.0001 else f"{x:.1e}"
+
+
+def table(header, rows, caption=None, align=None):
+    align = align or ["l"] + ["r"] * (len(header) - 1)
+    sep = ["---:" if a == "r" else ":---" for a in align]
+    lines = ["| " + " | ".join(header) + " |", "| " + " | ".join(sep) + " |"]
+    lines += ["| " + " | ".join(str(c) for c in r) + " |" for r in rows]
+    if caption:
+        lines += ["", ": " + caption]
+    print("\n".join(lines) + "\n")
+
+
+CLASS_JA = {
+    "attention_leads": "注目が先行",
+    "same_week": "同じ週",
+    "diet_leads": "国会が先行",
+    "no_peak": "ピークなし",
+    "undefined": "定義なし",
+}
+FREQ_JA = {"weekly": "週次", "daily": "日次"}
+DIR_JA = {"attention_to_diet": "注目→国会", "diet_to_attention": "国会→注目"}
+SAMPLE_JA = {"main52": "主分析の52論点", "all55": "55論点"}
+
+SA = S["stage_a"]
+C52 = S["crosscorr"]["main52"]["classes"]
+C55 = S["crosscorr"]["all55"]["classes"]
+G = read("granger.csv")
+
+
+def g(sample, freq, direction):
+    return next(
+        r
+        for r in G
+        if r["sample"] == sample and r["freq"] == freq and r["direction"] == direction
+    )
+
+
+GW = g("main52", "weekly", "attention_to_diet")
+GD = g("main52", "daily", "attention_to_diet")
+RW = g("main52", "weekly", "diet_to_attention")
+RD = g("main52", "daily", "diet_to_attention")
+SV = S["survival"]["main52"]
+
+
+def sig(r):
+    return "有意" if float(r["p_value"]) < 0.05 else "有意でない"
+
+
+def two_way():
+    if float(RW["p_value"]) < 0.05:
+        return (
+            "国会→注目の向きも、週次では5%で有意だった。週次では、両方の向きの過去が"
+            "それぞれ相手を説明しており、片方だけが先に動くという形ではない。"
+        )
+    return "国会→注目の向きは、週次でも5%で有意でなかった。"
+
+
+def verdict():
+    if SA["stage_a_met"]:
+        return "段階Aの条件を満たした。「注目が先に動く傾向がある」と書く。"
+    parts = []
+    if not SA["majority"]:
+        parts.append(
+            f"相互相関で注目が先行する論点が {SA['n_attention_leads']} で、"
+            f"過半の基準（{SA['majority_threshold']}）に届かなかった"
+        )
+    if SA["weekly_daily_split"]:
+        parts.append("グレンジャー型の検定は週次と日次で結果が割れた")
+    elif SA["significant"]["weekly"]:
+        parts.append("グレンジャー型の検定は、週次・日次とも注目→国会の向きで有意だった")
+    else:
+        parts.append("グレンジャー型の検定は週次・日次とも注目→国会の向きで有意でなかった")
+    return (
+        "段階Aの条件を満たさなかった。"
+        + "。".join(parts)
+        + "。「注目が先に動く傾向がある」とは書かない。"
+    )
+```
+
+`{python} verdict()` 主分析の52論点のうち、相互相関のピークで注目が先行した論点は `{python} C52["attention_leads"]`、同じ週は `{python} C52["same_week"]`、国会が先行は `{python} C52["diet_leads"]`、ピークなしは `{python} C52["no_peak"]` だった。グレンジャー型の検定では、注目→国会の向きの p 値が週次で `{python} fp(GW["p_value"])`、日次で `{python} fp(GD["p_value"])` である（5%で、週次は `{python} sig(GW)`、日次は `{python} sig(GD)`）。逆の国会→注目の向きは、週次で `{python} fp(RW["p_value"])`（`{python} sig(RW)`）、日次で `{python} fp(RD["p_value"])`（`{python} sig(RD)`）である。注目ショックのあと12週以内に言及が直前8回の会議の週の最大を超えなかった割合は、ショックを受けた論点で `{python} f2(SV["shock"]["survival_calendar"]["12"])`、比較対象の論点で `{python} f2(SV["comparison"]["survival_calendar"]["12"])` だった。
+
+この報告の集計はどれも記述で、因果の推定ではない。注目が先に動いて見えても、出来事や報道という第三の要因が、閲覧と国会の両方を同じ順序で動かしていれば、同じ形の結果が出る。段階B・Cの判断には使わない。
+
+数字はすべて `python -m kokkai_agenda.rq1` の出力（`reports/rq1/`）から読んでいる。入力は固定パネル `data/frozen/panel_v1*.parquet` で、2026-11-15に作った版である。定義は `reports/analysis_plan.md` 11節「2026-11-15 RQ1 の集計の定義」と5節による。
+
+# 何をどう数えたか
+
+比べたのは値そのものではなく、直前の時期からのずれである。注目のずれは、週の A から直前8週の A の中央を引いた値で、9つの値のどれかが欠測なら定義しない。国会での言及のずれは、会議のあった週の Y から、それより前の会議のあった8週の Y の中央を引いた値である。日次では、注目は直前56日、国会は前の会議のあった40日を基準にする。
+
+定義に書かれていない細部は、実データで回す前に次のように決め、コードの冒頭に書いた。
+
+- 会議のあった週は Y が欠測でない週とした。会議が1日あったが全発言数が0だった2017-11-06の週は、会議のない週と同じに扱う。日次も同じである。
+- 相互相関のピークが同じ値のときは |k| の小さいほう、次に k の小さいほうをとる。
+- 固定効果は交互射影で取り除いた。標準誤差は論点でクラスタ化し、小標本の補正 G/(G−1) × (N−1)/(N−K) をかけた。K は傾きの数と時点の固定効果の水準の数 − 1 の和で、論点の固定効果はクラスタに入れ子なので数えない。
+- ワルド検定は F = W/q を自由度 (q, G−1) の F 分布と比べた。カイ二乗分布の p 値も表に並べるが、判断には使わない。
+- カプラン・マイヤーでは、同じ時点の打ち切りは出来事のあとに起きたとみなした。
+- 同じ論点の次のショックが12週以内に来たときは、その前の週まで追って打ち切った。次のショックの週の Y は使わない。
+- 比較対象は (ショック, 論点) の組ごとに1単位とした。窓の21週にショックがないかは、分析期間のショックで判断した。
+
+# 相互相関
+
+論点ごとに、注目のずれ（週 t）と国会での言及のずれ（週 t + k）の相関を、k = −8〜8 について出した。両方が定義できる週の組が52に満たない k は出していない。相関が最大の k をピークとし、その相関が 2 ÷ √n 以下なら「ピークなし」とした。
+
+```{python}
+#| output: asis
+table(
+    ["分類", "主分析の52論点", "55論点"],
+    [[CLASS_JA[c], C52[c], C55[c]] for c in CLASS_JA],
+    caption="相互相関のピークによる分類",
+)
+```
+
+![相互相関のピークの位置。灰色は、ピークの相関が 2/√n 以下で「ピークなし」とした論点の、最大の相関の位置である。](rq1/peak_k.png)
+
+ピークが同じ週（k = 0）の論点が多い。週の中でどちらが先かは、週次の系列ではわからない。注目が先行した論点のピークは k = 1〜2 に集まるが、k = 4〜8 の論点もある。そうした遠いピークは、別の出来事による相関を拾っている可能性があり、一つずつは確かめていない。
+
+```{python}
+#| output: asis
+rows = []
+for r in read("crosscorr_peaks.csv"):
+    rows.append(
+        [
+            N.get(r["topic_id"], r["topic_id"]),
+            "" if r["main_analysis"] == "True" else "外す",
+            r["peak_k"] or "—",
+            f3(r["peak_corr"]),
+            r["peak_n"] or "—",
+            f3(r["threshold"]),
+            CLASS_JA[r["class"]],
+        ]
+    )
+table(
+    ["論点", "主分析", "ピークの k", "相関", "n", "2/√n", "分類"],
+    rows,
+    caption="論点ごとのピーク（55論点）。「外す」は主分析から外した論点",
+    align=["l", "l", "r", "r", "r", "r", "l"],
+)
+```
+
+# グレンジャー型の検定
+
+会議のあった週（日次では会議のあった日）だけを古い順に並べ、過去4期（日次は5期）のずれを説明変数にして、論点と時点の固定効果を入れた回帰を推定した。注目→国会は、国会での言及のずれを結果にし、注目のずれの過去の係数がすべて0かを検定した。国会→注目はその逆である。
+
+```{python}
+#| output: asis
+rows = []
+for r in G:
+    rows.append(
+        [
+            SAMPLE_JA[r["sample"]],
+            FREQ_JA[r["freq"]],
+            DIR_JA[r["direction"]],
+            f2(r["f_stat"]),
+            f"({r['df1']}, {r['df2']})",
+            fp(r["p_value"]),
+            fp(r["p_value_chi2"]),
+            r["n_rows"],
+            r["n_topics"],
+            r["n_time"],
+        ]
+    )
+table(
+    ["標本", "頻度", "向き", "F", "自由度", "p値", "p値（χ²）", "行", "論点", "時点"],
+    rows,
+    caption="グレンジャー型の検定。判断には F の p 値を使う",
+    align=["l", "l", "l", "r", "r", "r", "r", "r", "r", "r"],
+)
+```
+
+```{python}
+#| output: asis
+rows = []
+for r in read("granger_coefs.csv"):
+    if r["sample"] != "main52":
+        continue
+    rows.append(
+        [
+            FREQ_JA[r["freq"]],
+            DIR_JA[r["direction"]],
+            r["term"],
+            f"{float(r['coef']):.4g}",
+            f"{float(r['se']):.3g}",
+        ]
+    )
+table(
+    ["頻度", "向き", "説明変数", "係数", "標準誤差"],
+    rows,
+    caption="主分析の52論点の係数。attention は注目のずれ、diet は国会での言及のずれ、lagL は L 期前",
+    align=["l", "l", "l", "r", "r"],
+)
+```
+
+注目→国会の係数は、Y（発言1,000件あたり）のずれを、A（対数）のずれ1単位あたりで表す。国会→注目の係数は、その逆の単位である。2つの向きの係数の大きさは、単位が違うので比べられない。
+
+`{python} two_way()`
+
+# ショックから言及が増えるまでの時間
+
+主仕様のショックごとに、ショックの週より前の会議のあった8週の Y の最大を基準とし、ショックの翌週以降の会議のあった週で Y が初めて基準を超えるまでの時間を数えた。追うのは12週までである。比較対象は、そのショックの窓（−8〜+12週）に一度もショックを受けていない論点で、同じショックの週から同じ数え方をした。検定はしていない。
+
+![ショックから言及が基準を超えるまで。左は暦の週、右は会議のあった週だけを数えた。](rq1/km.png)
+
+```{python}
+#| output: asis
+rows = []
+for sample in ("main52", "all55"):
+    for group, label in (("shock", "ショック"), ("comparison", "比較対象")):
+        x = S["survival"][sample][group]
+        for clock, cl in (("calendar", "暦"), ("meeting", "会議の週")):
+            v = x[f"survival_{clock}"]
+            rows.append(
+                [SAMPLE_JA[sample], label, cl, f2(v["4"]), f2(v["8"]), f2(v["12"])]
+            )
+table(
+    ["標本", "群", "数え方", "4週", "8週", "12週"],
+    rows,
+    caption="まだ言及が基準を超えていない割合（カプラン・マイヤー）",
+    align=["l", "l", "l", "r", "r", "r"],
+)
+```
+
+```{python}
+#| output: asis
+rows = []
+for sample in ("main52", "all55"):
+    for group, label in (("shock", "ショック"), ("comparison", "比較対象")):
+        x = S["survival"][sample][group]
+        cr = x["censor_reasons"]
+        rows.append(
+            [
+                SAMPLE_JA[sample],
+                label,
+                x["n_units"],
+                x["n_excluded"],
+                x["n_events"],
+                x["n_censored"],
+                cr.get("follow_up_end", 0),
+                cr.get("next_shock", 0),
+                cr.get("period_end", 0),
+            ]
+        )
+table(
+    ["標本", "群", "単位", "除いた", "増えた", "打ち切り", "12週", "次のショック", "期間の終わり"],
+    rows,
+    caption="使った単位の数。打ち切りの内訳は、12週を追いきった、次のショックの前の週で止めた、分析期間の終わりで止めた、の3つ",
+    align=["l", "l", "r", "r", "r", "r", "r", "r", "r"],
+)
+```
+
+前に会議のあった週が8つないために除いたショックは、主分析の52論点で `{python} SV["shock"]["n_excluded"]` 件だった。比較対象の単位は、1件のショックについて、窓の中でショックのない論点の数だけある。同じ論点が多くのショックの比較対象になるので、単位は互いに独立ではない。
+
+ショックを受けた論点の曲線は、比較対象の曲線より下にある。ただし基準は「直前8回の会議の週の最大」で、比較対象の論点でも12週のうちに半分ほどがこれを超える。差の大きさの検定と、暦週の共通の動きの調整は、主分析（4節のイベントスタディ）で行う。
+
+# 段階Aの判断
+
+5節の規則は、相互相関のピークが注目先行の側にある論点が過半（52論点のうち27以上）で、かつ、グレンジャー型の検定が週次・日次の両方で注目→国会の向きに5%で有意なとき、「注目が先に動く傾向がある」と書く、というものである。
+
+```{python}
+#| output: asis
+table(
+    ["条件", "結果", "満たすか"],
+    [
+        [
+            "注目が先行する論点が27以上",
+            f"{SA['n_attention_leads']} 論点",
+            "はい" if SA["majority"] else "いいえ",
+        ],
+        [
+            "注目→国会が週次で有意",
+            f"p = {fp(SA['p_attention_to_diet']['weekly'])}",
+            "はい" if SA["significant"]["weekly"] else "いいえ",
+        ],
+        [
+            "注目→国会が日次で有意",
+            f"p = {fp(SA['p_attention_to_diet']['daily'])}",
+            "はい" if SA["significant"]["daily"] else "いいえ",
+        ],
+    ],
+    caption="段階Aの条件（主分析の52論点）",
+    align=["l", "r", "l"],
+)
+```
+
+`{python} verdict()` 注目→国会の検定の結果は、週次と日次で `{python} "割れた" if SA["weekly_daily_split"] else "割れなかった"`。
+
+# 読み方と限界
+
+主分析から外した3論点（少子化、いじめ、北朝鮮のミサイル発射）は、判断には入れていない。55論点の値は表に並べた。55論点では、注目が先行する論点は `{python} C55["attention_leads"]` である。
+
+確かめていないことは次のとおりである。
+
+- ずらす幅、過去の長さ、追う長さを替えた結果は出していない。分析計画は、これらを頑健性の確認として出してよいとしているが、段階Aの判断は上の値で行う。
+- 日次の閲覧数の日付は協定世界時で、会議の日付は日本時間である。9時間のずれは直していない。日次の検定で1日以内の前後は区別できない。
+- 国会側の指標はキーワードの一致で、論点への言及の量を測る。人工知能の論点では、古い年に別の略語による誤った一致が残る（`reports/analysis_plan.md` 11節）。
+- 相互相関のピークが遠い（|k| が4以上の）論点を、一つずつ読んで確かめてはいない。
+
+# 出力の表
+
+`reports/rq1/` の表の列は次のとおりである。
+
+- `crosscorr.csv`: 論点×k の相関。`topic_id`、`main_analysis`、`k`、`n`（組の数）、`corr`。
+- `crosscorr_peaks.csv`: 論点ごとのピーク。`n_k`（出した k の数）、`peak_k`、`peak_corr`、`peak_n`、`threshold`（2/√n）、`class`（`attention_leads`、`same_week`、`diet_leads`、`no_peak`、`undefined`）、`n_adev` と `n_ydev`（ずれが定義できた週の数）。
+- `granger.csv`: 標本×頻度×向きの検定。`lags`、`n_rows`（使った行）、`n_rows_dropped`（会議のあった時点のうち使わなかった行）、`n_topics`、`n_time`、`k_dof`（補正の K）、`wald_chi2`、`f_stat`、`df1`、`df2`、`p_value`（F）、`p_value_chi2`。
+- `granger_coefs.csv`: 係数と、クラスタ化した標準誤差。
+- `km.csv`: 標本×群×数え方×時点の `n_risk`、`n_event`、`n_censor`、`survival`。
+- `survival_units.parquet`: 単位ごとの記録。`group`（`shock` か `comparison`）、`topic_id`、`shock_topic`、`shock_week`、`used`、`exclusion`、`event`、`time_calendar`、`time_meeting`、`censor_reason`。
+- `summary.json`: 分類の数、ピークの k の分布、検定、曲線の4・8・12週の値、段階Aの判断。
