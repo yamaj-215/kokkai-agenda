@@ -116,7 +116,7 @@ def cs(pairs, kind):
 
 国会側のキーワードは、主な基準（判定2と1を正例）で、検証用の10論点を合わせた適合率が `{python} f2(A21["precision"])`（95%信頼区間 `{python} ci(A21)`、一致150件中 `{python} A21["n_match_positive"]` 件）、重みつき再現率が `{python} f2(A21["recall_w"])` だった。目安（適合率0.85、再現率0.60）の両方に届いたのは10論点中 `{python} n_both("a", "21")` 論点である。もとの基準（判定2だけを正例）では、適合率が `{python} f2(A2["precision"])` で、両方に届いたのは `{python} n_both("a", "2")` 論点だった。キーワードは「論点の議論」ではなく「論点への言及」を測っていると読むべきで、結論もそこまでにとどめる。
 
-注目の側は、ショック上位 `{python} ST["n"]` 件のうち `{python} ST["n_explained"]` 件が実際の出来事で説明できた。一方で、記事を1本抜くとショックの集合はかなり入れ替わる。Wikipedia と Google Trends の週次相関は、Trends の値に対数をとる前処理が決まっていないので、まだ計算していない。
+注目の側は、ショック上位 `{python} ST["n"]` 件のうち `{python} ST["n_explained"]` 件が実際の出来事で説明できた。一方で、記事を1本抜くとショックの集合はかなり入れ替わる。Wikipedia と Google Trends の週次相関は、55論点の中央が `{python} f2(S["trends_correlation"]["corr"]["median"])` で、0.5に届かない「連動しない論点」が `{python} S["trends_correlation"]["n_not_linked"]` 論点あった。2つの注目の指標は、論点の過半で週ごとの動きがそろっていない。
 
 # 国会側の指標
 
@@ -277,7 +277,7 @@ table(
 
 予備は論点ごとに10件しかなく、直したキーワードに一致するのは5〜6件である。`{python} N["bullying"]`と`{python} N["nk_missiles"]`は、5件中1件が「関係ない」だっただけで外れた。区間は0.38〜0.96と広く、この2論点の指標が悪いと言える結果ではない。それでも、事前に決めた規則のとおりに外した。外したのは、`{python} N["birthrate"]`、`{python} N["bullying"]`、`{python} N["nk_missiles"]`の3論点で、設定ファイルでは `main_analysis: false` にしてある。主分析の論点は `{python} S["main_analysis_topics"]` である。3論点を含めた55論点での推定は、頑健性の確認として報告する。
 
-参考として、直したキーワードを本標本に当てた値を表4に示す。語を選ぶのに使った標本なので、評価には使わない。分析計画11節の本標本での値（`{python} N["nuclear_power"]`0.91、`{python} N["nk_missiles"]`0.90）は、表4の重みつき適合率にあたる。件数の比では、それぞれ `{python} f2(next(r for r in RV if r["sample_set"] == "main" and r["topic_id"] == "nuclear_power")["precision"])` と `{python} f2(next(r for r in RV if r["sample_set"] == "main" and r["topic_id"] == "nk_missiles")["precision"])` になる。予備では、件数の比と重みつきの比は4論点とも同じ値で、合否は変わらない。
+参考として、直したキーワードを本標本に当てた値を表4に示す。語を選ぶのに使った標本なので、評価には使わない。分析計画11節の本標本での値（`{python} N["nuclear_power"]`0.91、`{python} N["nk_missiles"]`0.90）は、抽出確率の逆数で重みをつけた値で、表4の重みつき適合率にあたる（分析計画11節「11節の値の補足」）。件数の比では、それぞれ `{python} f2(next(r for r in RV if r["sample_set"] == "main" and r["topic_id"] == "nuclear_power")["precision"])` と `{python} f2(next(r for r in RV if r["sample_set"] == "main" and r["topic_id"] == "nk_missiles")["precision"])` になる。予備では、件数の比と重みつきの比は4論点とも同じ値で、合否は変わらない。
 
 ```{python}
 #| output: asis
@@ -454,17 +454,59 @@ else:
 
 ## Google Trends との連動
 
-分析計画7節は、論点ごとに Wikipedia の注目指標と Trends の指数の週次相関を出し、0.5に届かない論点を「連動しない論点」として一覧にすると決めている。どちらも対数をとり、ショック検出と同じ前処理をしたものを使う。
+分析計画7節は、論点ごとに Wikipedia の注目指標と Trends の指数の週次相関を出し、0.5に届かない論点を「連動しない論点」として一覧にすると決めている。Trends の指数に0の週があることへの対処は、2026-11-15に11節で決めた。相関はそのあとで初めて計算した。
 
-この相関は、まだ計算していない。Trends の値には0の週があり、0を含む系列に対数をとる前処理（足す数、0の週を除くか）が決まっていないためである（`reports/trends_chain.md`）。Wikipedia の注目 A は閲覧数に1を足してから対数をとるが、Trends の指数は窓ごとに最大を100とする相対値で、つないだあとのスケールは論点によって数十倍違う。同じ「1を足す」でも、論点によって効き方が変わる。前処理を決めてから計算する。コードは `--trends-log-offset` で足す数を受け取り、`trends_correlation.csv` を書くようにしてある。
+計算の定義は次のとおりである。Wikipedia 側は主仕様の注目 A（閲覧数に1を足した対数）である。Trends 側は、論点ごとにつなぎ合わせた週次の指数 x を、分析期間（2016-01-04〜2026-08-24の週）で値のある週の最大が100になるように定数倍し、1を足して対数をとる。G = log(100 × x ÷ max(x) + 1) である。Trends の指数は、つないだあとの大きさが論点によって数十倍違うので、最大を100に戻してから1を足し、足す1の重さを論点のあいだでそろえる。欠測の週は使わない。値のある週がすべて0の論点は相関を定義しない。相関は、分析期間で A と G の両方に値のある週のピアソンの相関である。
 
-前処理によらない事実として、Trends の系列のつながり方と、0の週の多さを表10に示す。分析期間（2016-01-04〜2026-08-24の週、556週）で、値のある週の数である。
+```{python}
+TC = read("trends_correlation.csv")
+TQ = S["trends_correlation"]
+NL = [r for r in TC if r["not_linked"] == "True"]
+```
+
+55論点のうち相関を定義できたのは `{python} TQ["n_defined"]` 論点で、値のある週がすべて0の論点はなかった。相関は最小 `{python} f2(TQ["corr"]["min"])`、中央 `{python} f2(TQ["corr"]["median"])`、最大 `{python} f2(TQ["corr"]["max"])` だった。0.5に届かない「連動しない論点」は `{python} TQ["n_not_linked"]` 論点で、過半を占める。相関が負の論点も `{python} sum(num(r["corr"]) < 0 for r in TC if r["corr"])` ある。分析計画のとおり、連動しない論点も主分析から外さない。この結果は、7節の確認用の推定（Trends でショックを定義した版、連動している論点に絞った版、両方で同じ週にショックが出た週だけを処置とする版）の読み方にかかわる。連動している論点に絞った版は、`{python} TQ["n_defined"] - TQ["n_not_linked"]` 論点だけで推定することになる。
+
+```{python}
+#| output: asis
+def tc_row(r):
+    return [
+        N[r["topic_id"]],
+        r["n_weeks"],
+        f2(r["trends_max_raw"]),
+        r["n_zero_weeks"],
+        f2(r["corr"]),
+        "連動しない" if r["not_linked"] == "True" else ("—" if r["corr"] == "" else "連動する"),
+        "3期間とも" if r["trends_all_windows_linked"] == "True" else "一部のみ",
+    ]
+
+
+HEAD = ["論点", "使った週", "値のある週の最大（そろえる前）", "0の週", "相関", "判定", "Trends のつながり"]
+table(
+    HEAD,
+    [tc_row(r) for r in TC],
+    "表10 全55論点の、Wikipedia の注目 A と Trends の G の週次相関（分析期間）",
+    ["l", "r", "r", "r", "r", "l", "l"],
+)
+```
+
+```{python}
+#| output: asis
+table(
+    HEAD,
+    [tc_row(r) for r in sorted(NL, key=lambda r: num(r["corr"]))],
+    f"表11 連動しない論点（相関0.5未満、{len(NL)} 論点。相関の小さい順）",
+    ["l", "r", "r", "r", "r", "l", "l"],
+)
+```
+
+相関の値には、ほかの論点と同じ重さでは読めないものがある。表12は、Trends の系列が3つの期間の一部しかつながらない論点と、0でない週の割合が0.8未満の論点である。つながらない4論点は、つながった期間の週だけで相関を出している。`{python} N["imperial_succession"]` は使った `{python} next(r for r in TC if r["topic_id"] == "imperial_succession")["n_weeks"]` 週のうち `{python} next(r for r in TC if r["topic_id"] == "imperial_succession")["n_zero_weeks"]` 週が0で、相関は数週の値でほぼ決まる。0の週が多い論点では、G は0の週と値のある週の2つの塊に分かれ、相関は「検索が出た週かどうか」をなぞる。
 
 ```{python}
 #| output: asis
 TS = read("trends_status.csv")
+CORR = {r["topic_id"]: r["corr"] for r in TC}
 table(
-    ["論点", "検索語", "つながった窓", "分析期間で値のある週", "うち0でない週", "0でない週の割合（全期間）"],
+    ["論点", "検索語", "つながった窓", "分析期間で値のある週", "うち0でない週", "0でない週の割合（全期間）", "相関"],
     [
         [
             N[r["topic_id"]],
@@ -473,15 +515,25 @@ table(
             r["period_weeks_valued"],
             r["period_weeks_nonzero"],
             f2(r["nonzero_share"]),
+            f2(CORR.get(r["topic_id"])),
         ]
         for r in TS
         if r["linked"] != "True" or num(r["nonzero_share"]) < 0.8
     ],
-    "表10 Trends の系列が途中までしかつながらないか、0でない週の割合が0.8未満の論点",
+    "表12 Trends の系列が途中までしかつながらないか、0でない週の割合が0.8未満の論点",
 )
 ```
 
-4論点は3つの窓の一部しかつながらず、つながらなかった期間は欠測にしてある。`{python} N["imperial_succession"]`は、値のある週の大半が0である。これらの論点の相関は、前処理を決めたあとも、値のある週だけで出すことになり、ほかの論点と同じ重さでは読めない。
+```{python}
+SHORT = [
+    r for r in TC
+    if int(r["n_weeks"]) < 556 and r["trends_all_windows_linked"] == "True"
+]
+```
+
+Trends が3期間ともつながっていても、使った週が556週に満たない論点がある（`{python} "、".join(f'{N[r["topic_id"]]} {r["n_weeks"]}週' for r in SHORT)`）。Wikipedia 側の記事が分析期間の途中で作られ、それより前の A が欠測だからである。
+
+Trends の検索語と Wikipedia の記事名は、同じ論点を指していても範囲が違う（検索語は `config/topics.yaml` の `trends_term`）。相関が低いことが、どちらかの指標の誤りを意味するとは限らない。どの論点で、なぜ連動しないのかは、まだ調べていない。
 
 ## ショック上位30件のきっかけ
 
@@ -492,7 +544,7 @@ table(
 table(
     ["分類", "件数"],
     [[k, v] for k, v in ST["by_category"].items()],
-    "表11 ショック上位30件のきっかけ",
+    "表13 ショック上位30件のきっかけ",
 )
 ```
 
@@ -518,7 +570,7 @@ table(
         qrow("閲覧の割合が0.5未満（残った割合）", LOO["n_drops_share_lt_0_5"], LOO["retained_share_lt_0_5"]),
         qrow("閲覧の割合が0.5以上（Jaccard）", LOO["n_drops_share_ge_0_5"], LOO["jaccard_share_ge_0_5"]),
     ],
-    "表12 記事を1本抜いたときのショックの集合の変わり方（閲覧の割合は、分析期間に論点の合計に入った閲覧数のうち、その記事名の割合）",
+    "表14 記事を1本抜いたときのショックの集合の変わり方（閲覧の割合は、分析期間に論点の合計に入った閲覧数のうち、その記事名の割合）",
 )
 ```
 
@@ -534,7 +586,7 @@ table(
         [N[r["topic_id"]], r["article"], f2(r["views_share"]), r["n_full"], r["n_drop"], r["n_common"], f2(r["jaccard"])]
         for r in L[:10]
     ],
-    "表13 閲覧の割合が0.5未満の記事名を抜いて、集合が最も変わった10通り",
+    "表15 閲覧の割合が0.5未満の記事名を抜いて、集合が最も変わった10通り",
 )
 ```
 
@@ -551,7 +603,7 @@ table(
         [lab[r["pairs"]], lab[r["kind"]], r["n_pairs"], f2(r["min"]), f2(r["q25"]), f2(r["median"]), f2(r["q75"]), f2(r["max"]), r["n_ge_0_5"]]
         for r in CS
     ],
-    "表14 論点の組ごとの注目の週次相関（分析期間、556週）",
+    "表16 論点の組ごとの注目の週次相関（分析期間、556週）",
 )
 ```
 
@@ -569,7 +621,7 @@ HI.sort(key=lambda r: -num(r["corr_diff"]))
 table(
     ["論点", "論点", "前週との差の相関", "水準の相関"],
     [[N[r["topic_a"]], N[r["topic_b"]], f2(r["corr_diff"]), f2(r["corr_level"])] for r in HI],
-    "表15 分野が違う組で、前週との差の相関が0.5以上だった組",
+    "表17 分野が違う組で、前週との差の相関が0.5以上だった組",
     ["l", "l", "r", "r"],
 )
 ```
@@ -602,7 +654,7 @@ quarto render reports/validity.qmd
 
 確かめていないことは次のとおりである。
 
-- Wikipedia と Trends の週次相関と、連動しない論点の一覧。Trends の値の対数の前処理が決まっていない。
+- Wikipedia と Trends が連動しない論点で、なぜ連動しないのか（検索語と記事名の範囲の違い、0の週の多さ、指標の誤りのどれによるか）。
 - ラベルの安定性（2回目の50件）と、Trends の再取得のぶれ。どちらもまだ行っていない。
 - 自動アクセスの比率の変化。データがない。
 - 人による2組目の判定。2組目は言語モデルの判定で、人どうしの一致はわからない。

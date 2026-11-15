@@ -110,7 +110,57 @@
   "n_drops_jaccard_lt_0_5": 79
  },
  "trends_correlation": {
-  "status": "definition_pending"
+  "scale_max": 100.0,
+  "log_offset": 1.0,
+  "n_topics": 55,
+  "n_defined": 55,
+  "corr": {
+   "min": -0.5713478053903666,
+   "q25": 0.06047410745049793,
+   "median": 0.32312859913606673,
+   "q75": 0.6050349565042439,
+   "max": 0.8956448568342397
+  },
+  "n_not_linked": 36,
+  "not_linked": [
+   "consumption_tax",
+   "prices",
+   "furusato_nozei",
+   "fufu_bessei",
+   "same_sex_marriage",
+   "covid19",
+   "dementia",
+   "passive_smoking",
+   "food_security",
+   "rice",
+   "livestock_disease",
+   "minimum_wage",
+   "parental_leave",
+   "bullying",
+   "school_refusal",
+   "climate_change",
+   "wildlife_damage",
+   "nuclear_power",
+   "renewable_energy",
+   "foreign_workers",
+   "retrial",
+   "joint_custody",
+   "pension",
+   "public_assistance",
+   "birthrate",
+   "child_abuse",
+   "minpaku",
+   "casino",
+   "overtourism",
+   "counterstrike",
+   "cybersecurity",
+   "my_number",
+   "online_defamation",
+   "northern_territories",
+   "senkaku",
+   "imperial_succession"
+  ],
+  "undefined": []
  },
  "trends_recheck": {
   "status": "no_files"

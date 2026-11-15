@@ -12,8 +12,8 @@
 閲覧数（6.2節）は、注目の表、閲覧数の表、きっかけの分類の表から、手元のデータで
 できる確認だけを行う。新しい取得はしない。
 
-Trends との相関（分析計画7節）は、Trends の値に対数をとる前処理（0を含む系列の扱い）が
-決まっていないので、既定では計算しない。決まったら --trends-log-offset で足す数を渡す。
+Trends との相関（分析計画7節）は、11節（2026-11-15）で決めた
+G = log(100 × x ÷ max(x) + 1) を使う。max は論点ごとの分析期間の最大である。
 """
 
 from __future__ import annotations
@@ -54,6 +54,10 @@ PRECISION_TARGET = 0.85
 RECALL_TARGET = 0.60
 # 連動の基準（analysis_plan.md 7節）。
 TRENDS_CORR_TARGET = 0.5
+# Trends の指数の対数のとり方（analysis_plan.md 11節、2026-11-15）。分析期間の
+# 最大をこの値にそろえ、この値を足して対数をとる。
+TRENDS_SCALE_MAX = 100.0
+TRENDS_LOG_OFFSET = 1.0
 Z95 = 1.959963984540054
 
 # 正例とする判定。主な基準は 2と1（analysis_plan.md 11節、2026-11-14）。
@@ -759,37 +763,70 @@ def trends_status(interim_dir: Path, cfg: at.Config) -> list[dict[str, Any]]:
     ]
 
 
+def trends_log(
+    values: Mapping[dt.date, float | None],
+) -> dict[dt.date, float] | None:
+    """G = log(TRENDS_SCALE_MAX × x ÷ max(x) + TRENDS_LOG_OFFSET)。
+
+    analysis_plan.md 11節（2026-11-15）の定義。values は分析期間の週だけを渡す。
+    欠測（None）の週は使わない。値のある週がすべて0（最大が0）か、値のある週が
+    なければ None（相関を定義しない）。
+    """
+    xs = {w: v for w, v in values.items() if v is not None}
+    if not xs:
+        return None
+    top = max(xs.values())
+    if top <= 0:
+        return None
+    return {
+        w: math.log(TRENDS_SCALE_MAX * v / top + TRENDS_LOG_OFFSET)
+        for w, v in xs.items()
+    }
+
+
 def trends_correlations(
     wiki: Mapping[str, Mapping[dt.date, float]],
-    interim_dir: Path,
-    cfg: at.Config,
-    log_offset: float,
+    trends_raw: Mapping[str, Mapping[dt.date, float | None]],
+    names: Mapping[str, str],
+    linked: Mapping[str, bool],
 ) -> list[dict[str, Any]]:
-    """Wikipedia の A と log(Trends + log_offset) の週次相関（分析期間）。
+    """Wikipedia の A と Trends の G の週次相関（分析計画7節、11節）。
 
-    log_offset は分析計画で決めてから渡す。値が欠測の週は使わない。
+    wiki と trends_raw は分析期間の週だけを持つ。相関は、A と G の両方に値の
+    ある週のピアソンの相関。0.5未満を「連動しない論点」とする。
     """
-    trends: dict[str, dict[dt.date, float]] = defaultdict(dict)
-    for r in pq.read_table(Path(interim_dir) / tc.WEEKLY_FILE).to_pylist():
-        v = r["value"]
-        if v is None or not cfg.first_week <= r["week"] <= cfg.last_week:
-            continue
-        if v + log_offset <= 0:
-            continue
-        trends[r["topic_id"]][r["week"]] = math.log(v + log_offset)
     rows = []
-    for tid in sorted(set(wiki) | set(trends)):
-        common = sorted(set(wiki.get(tid, {})) & set(trends.get(tid, {})))
-        c = pearson([wiki[tid][w] for w in common], [trends[tid][w] for w in common])
+    for tid in names:
+        raw = trends_raw.get(tid, {})
+        xs = [v for v in raw.values() if v is not None]
+        g = trends_log(raw)
+        a = wiki.get(tid, {})
+        common = sorted(set(a) & set(g)) if g is not None else []
+        c = pearson([a[w] for w in common], [g[w] for w in common]) if g else None
         rows.append(
             {
                 "topic_id": tid,
+                "topic_name": names[tid],
                 "n_weeks": len(common),
+                "trends_max_raw": max(xs) if xs else None,
+                "n_zero_weeks": sum(v == 0 for v in xs),
                 "corr": c,
-                "linked_below_target": None if c is None else c < TRENDS_CORR_TARGET,
+                "not_linked": None if c is None else c < TRENDS_CORR_TARGET,
+                "trends_all_windows_linked": linked.get(tid),
             }
         )
     return rows
+
+
+def read_trends_raw(
+    interim_dir: Path, cfg: at.Config
+) -> dict[str, dict[dt.date, float | None]]:
+    """つなぎ合わせた Trends の値（分析期間の週）。欠測は None のまま持つ。"""
+    out: dict[str, dict[dt.date, float | None]] = defaultdict(dict)
+    for r in pq.read_table(Path(interim_dir) / tc.WEEKLY_FILE).to_pylist():
+        if cfg.first_week <= r["week"] <= cfg.last_week:
+            out[r["topic_id"]][r["week"]] = r["value"]
+    return dict(out)
 
 
 def trends_recheck(trends_dir: Path, recheck_dir: Path) -> list[dict[str, Any]]:
@@ -866,7 +903,6 @@ def run(
     shocks_path: Path = DEFAULT_SHOCKS,
     labels_dir: Path = DEFAULT_LABELS_DIR,
     triggers_path: Path = DEFAULT_TRIGGERS,
-    trends_log_offset: float | None = None,
     skip_ai_scan: bool = False,
     say=print,
 ) -> dict[str, Any]:
@@ -1048,19 +1084,26 @@ def run(
     write_csv(correlation_summary(corr), out_dir / "topic_pair_correlation_summary.csv")
 
     say("Trends")
-    write_csv(trends_status(interim, cfg), out_dir / "trends_status.csv")
-    if trends_log_offset is None:
-        summary["trends_correlation"] = {"status": "definition_pending"}
-    else:
-        tr = trends_correlations(wiki, interim, cfg, trends_log_offset)
-        write_csv(tr, out_dir / "trends_correlation.csv")
-        summary["trends_correlation"] = {
-            "status": "done",
-            "log_offset": trends_log_offset,
-            "n_topics": len(tr),
-            "n_below_target": sum(1 for r in tr if r["linked_below_target"]),
-            "n_undefined": sum(1 for r in tr if r["corr"] is None),
-        }
+    status = trends_status(interim, cfg)
+    write_csv(status, out_dir / "trends_status.csv")
+    tr = trends_correlations(
+        wiki,
+        read_trends_raw(interim, cfg),
+        {t.topic_id: t.name for t in topics},
+        {r["topic_id"]: bool(r["linked"]) for r in status},
+    )
+    write_csv(tr, out_dir / "trends_correlation.csv")
+    defined = [r["corr"] for r in tr if r["corr"] is not None]
+    summary["trends_correlation"] = {
+        "scale_max": TRENDS_SCALE_MAX,
+        "log_offset": TRENDS_LOG_OFFSET,
+        "n_topics": len(tr),
+        "n_defined": len(defined),
+        "corr": quantiles(defined),
+        "n_not_linked": sum(1 for r in tr if r["not_linked"]),
+        "not_linked": [r["topic_id"] for r in tr if r["not_linked"]],
+        "undefined": [r["topic_id"] for r in tr if r["corr"] is None],
+    }
     rc = trends_recheck(trends_dir, recheck_dir) if recheck_dir.is_dir() else []
     if rc:
         write_csv(rc, out_dir / "trends_recheck.csv")
@@ -1092,12 +1135,6 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--shocks", type=Path, default=DEFAULT_SHOCKS)
     p.add_argument("--labels-dir", type=Path, default=DEFAULT_LABELS_DIR)
     p.add_argument("--triggers", type=Path, default=DEFAULT_TRIGGERS)
-    p.add_argument(
-        "--trends-log-offset",
-        type=float,
-        default=None,
-        help="log(Trends + この値)。分析計画で決まるまで渡さない",
-    )
     p.add_argument("--skip-ai-scan", action="store_true", help="本文を読む集計を飛ばす")
     return p
 
@@ -1114,7 +1151,6 @@ def main(argv: list[str] | None = None) -> int:
         shocks_path=args.shocks,
         labels_dir=args.labels_dir,
         triggers_path=args.triggers,
-        trends_log_offset=args.trends_log_offset,
         skip_ai_scan=args.skip_ai_scan,
     )
     print(json.dumps(summary, ensure_ascii=False, indent=1, default=_json_default))

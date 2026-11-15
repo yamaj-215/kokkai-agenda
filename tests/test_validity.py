@@ -272,6 +272,62 @@ def test_topic_correlations_uses_common_weeks_and_fields():
     }
 
 
+TW = [dt.date(2020, 1, 6) + dt.timedelta(weeks=k) for k in range(6)]
+
+
+def test_trends_log_scales_max_to_100_then_adds_one():
+    g = v.trends_log({TW[0]: 0.0, TW[1]: 5.0, TW[2]: None, TW[3]: 10.0})
+    assert set(g) == {TW[0], TW[1], TW[3]}  # 欠測の週は使わない
+    assert g[TW[0]] == pytest.approx(math.log(1))
+    assert g[TW[1]] == pytest.approx(math.log(51))
+    assert g[TW[3]] == pytest.approx(math.log(101))
+    # 定数倍しても、最大を100にそろえるので G は同じ
+    g2 = v.trends_log({TW[0]: 0.0, TW[1]: 0.25, TW[2]: None, TW[3]: 0.5})
+    assert g2 == pytest.approx(g)
+
+
+def test_trends_log_undefined_when_all_zero_or_empty():
+    assert v.trends_log({TW[0]: 0.0, TW[1]: 0.0, TW[2]: None}) is None
+    assert v.trends_log({TW[0]: None}) is None
+    assert v.trends_log({}) is None
+
+
+def test_scale_invariance_holds_before_adding_one_only():
+    """そろえずに1を足すと、定数倍で相関が変わる。そろえれば変わらない。"""
+    a = {w: float(k) for k, w in enumerate(TW)}
+    x = {w: [0.0, 1.0, 3.0, 2.0, 8.0, 5.0][k] for k, w in enumerate(TW)}
+    big = {w: 40 * val for w, val in x.items()}
+
+    def corr_plain(series):
+        ws = sorted(series)
+        return v.pearson([a[w] for w in ws], [math.log(series[w] + 1) for w in ws])
+
+    # 1を足す前の log(c·x) は c に依存しないが、log(x+1) は c で変わる
+    assert corr_plain(x) != pytest.approx(corr_plain(big))
+    names = {"t": "甲"}
+    r1 = v.trends_correlations({"t": a}, {"t": x}, names, {"t": True})[0]
+    r2 = v.trends_correlations({"t": a}, {"t": big}, names, {"t": True})[0]
+    assert r1["corr"] == pytest.approx(r2["corr"])
+    assert r1["trends_max_raw"] == 8.0 and r2["trends_max_raw"] == 320.0
+    assert r1["n_zero_weeks"] == 1
+
+
+def test_trends_correlations_common_weeks_and_undefined():
+    a = {w: float(k) for k, w in enumerate(TW) if k != 1}  # A が欠ける週
+    x = {w: float(k + 1) for k, w in enumerate(TW)}
+    x[TW[2]] = None  # Trends が欠ける週
+    zero = {w: 0.0 for w in TW}
+    names = {"t": "甲", "z": "乙", "n": "丙"}
+    rows = v.trends_correlations(
+        {"t": a, "z": a, "n": a}, {"t": x, "z": zero}, names, {"t": True, "z": False}
+    )
+    t, z, n = rows
+    assert t["n_weeks"] == 4 and t["corr"] > 0.9 and t["not_linked"] is False
+    assert z["corr"] is None and z["not_linked"] is None and z["n_weeks"] == 0
+    assert z["n_zero_weeks"] == 6 and z["trends_all_windows_linked"] is False
+    assert n["corr"] is None and n["trends_max_raw"] is None
+
+
 def test_trends_recheck(tmp_path):
     orig = tmp_path / "orig"
     re_ = tmp_path / "recheck"
