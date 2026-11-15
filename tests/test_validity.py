@@ -305,9 +305,10 @@ def test_scale_invariance_holds_before_adding_one_only():
     # 1を足す前の log(c·x) は c に依存しないが、log(x+1) は c で変わる
     assert corr_plain(x) != pytest.approx(corr_plain(big))
     names = {"t": "甲"}
-    r1 = v.trends_correlations({"t": a}, {"t": x}, names, {"t": True})[0]
-    r2 = v.trends_correlations({"t": a}, {"t": big}, names, {"t": True})[0]
-    assert r1["corr"] == pytest.approx(r2["corr"])
+    r1 = v.trends_correlations({"t": a}, {"t": x}, names, {"t": True}, TW, 2)[0]
+    r2 = v.trends_correlations({"t": a}, {"t": big}, names, {"t": True}, TW, 2)[0]
+    assert r1["corr_level"] == pytest.approx(r2["corr_level"])
+    assert r1["corr_dev"] == pytest.approx(r2["corr_dev"])
     assert r1["trends_max_raw"] == 8.0 and r2["trends_max_raw"] == 320.0
     assert r1["n_zero_weeks"] == 1
 
@@ -319,13 +320,72 @@ def test_trends_correlations_common_weeks_and_undefined():
     zero = {w: 0.0 for w in TW}
     names = {"t": "甲", "z": "乙", "n": "丙"}
     rows = v.trends_correlations(
-        {"t": a, "z": a, "n": a}, {"t": x, "z": zero}, names, {"t": True, "z": False}
+        {"t": a, "z": a, "n": a},
+        {"t": x, "z": zero},
+        names,
+        {"t": True, "z": False},
+        TW,
+        1,
     )
     t, z, n = rows
-    assert t["n_weeks"] == 4 and t["corr"] > 0.9 and t["not_linked"] is False
-    assert z["corr"] is None and z["not_linked"] is None and z["n_weeks"] == 0
+    assert t["n_weeks_level"] == 4 and t["corr_level"] > 0.9
+    assert t["below_level"] is False
+    # ずれ（基準1週）は、A は TW[3..5] のうち TW[3] 以降、G は TW[4], TW[5]
+    assert t["n_weeks_dev"] == 2
+    assert z["corr_dev"] is None and z["not_linked"] is None and z["n_weeks_dev"] == 0
     assert z["n_zero_weeks"] == 6 and z["trends_all_windows_linked"] is False
-    assert n["corr"] is None and n["trends_max_raw"] is None
+    assert n["corr_level"] is None and n["trends_max_raw"] is None
+
+
+W40 = [dt.date(2018, 1, 1) + dt.timedelta(weeks=k) for k in range(40)]
+
+
+def test_deviations_use_only_previous_weeks_and_skip_missing():
+    s = {w: float(k) for k, w in enumerate(W40[:12])}
+    s[W40[5]] = 100.0
+    d = v.deviations(s, W40[:12], 3)
+    # 週3: 0,1,2 の中央1 → 3-1
+    assert d[W40[3]] == pytest.approx(2.0)
+    # 週5 の値は100、基準は週2〜4（2,3,4）の中央3。その週より前だけを使う
+    assert d[W40[5]] == pytest.approx(97.0)
+    # 週6: 基準 3,4,100 の中央4
+    assert d[W40[6]] == pytest.approx(2.0)
+    assert W40[0] not in d and W40[2] not in d
+    s2 = dict(s)
+    s2[W40[7]] = None
+    d2 = v.deviations(s2, W40[:12], 3)
+    # 週7 そのものと、週7 を基準に含む週8〜10 は定義しない
+    assert all(W40[k] not in d2 for k in (7, 8, 9, 10)) and W40[11] in d2
+
+
+def test_deviations_ignore_weeks_outside_given_period():
+    s = {w: 1.0 for w in W40}
+    s[W40[0]] = 50.0  # 期間より前の週
+    d = v.deviations(s, W40[1:10], 3)
+    assert min(d) == W40[4]
+    assert all(x == pytest.approx(0.0) for x in d.values())
+
+
+def test_opposite_trends_same_peaks_level_negative_deviation_positive():
+    peaks = {8, 17, 26, 33}
+    a = {w: -0.05 * k + (2.0 if k in peaks else 0.0) for k, w in enumerate(W40)}
+    g = {w: 0.05 * k + (1.0 if k in peaks else 0.0) for k, w in enumerate(W40)}
+    graw = {w: math.exp(x) for w, x in g.items()}  # trends_log の前の値
+    row = v.trends_correlations({"t": a}, {"t": graw}, {"t": "甲"}, {}, W40, 8)[0]
+    assert row["corr_level"] < 0
+    assert row["corr_dev"] > 0.5
+    assert row["not_linked"] is False and row["below_level"] is True
+
+
+def test_trend_checks_counts():
+    a = {w: -0.01 * k for k, w in enumerate(W40)}
+    g = {w: math.exp(0.02 * k) for k, w in enumerate(W40)}
+    rows, s = v.trends_trend_checks(
+        {"t": a}, {"t": g}, {"t": {W40[20], W40[2]}}, W40, 8, edge_weeks=10
+    )
+    assert s["n_a_down"] == 1 and s["n_g_up"] == 1
+    assert s["n_shock_weeks"] == 2 and s["n_shock_g_dev_defined"] == 1
+    assert s["n_shock_g_dev_positive"] == 1
 
 
 def test_trends_recheck(tmp_path):

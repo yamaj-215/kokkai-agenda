@@ -784,38 +784,153 @@ def trends_log(
     }
 
 
+def deviations(
+    series: Mapping[dt.date, float], weeks: Sequence[dt.date], baseline_weeks: int
+) -> dict[dt.date, float]:
+    """週 t の値 − 直前 baseline_weeks 週（t−1〜t−B）の値の中央。
+
+    weeks は分析期間の週を古い順に並べたもの。series に weeks の外の週があっても
+    使わない。その週か基準の週のどれかが欠測なら、その週のずれは定義しない。
+    """
+    out: dict[dt.date, float] = {}
+    for i in range(baseline_weeks, len(weeks)):
+        x = series.get(weeks[i])
+        base = [series.get(w) for w in weeks[i - baseline_weeks : i]]
+        if x is None or any(v is None for v in base):
+            continue
+        out[weeks[i]] = x - statistics.median(base)  # type: ignore[type-var]
+    return out
+
+
+def _corr_on(
+    a: Mapping[dt.date, float], b: Mapping[dt.date, float]
+) -> tuple[float | None, int]:
+    common = sorted(set(a) & set(b))
+    return pearson([a[w] for w in common], [b[w] for w in common]), len(common)
+
+
+def _below(c: float | None) -> bool | None:
+    return None if c is None else c < TRENDS_CORR_TARGET
+
+
 def trends_correlations(
     wiki: Mapping[str, Mapping[dt.date, float]],
     trends_raw: Mapping[str, Mapping[dt.date, float | None]],
     names: Mapping[str, str],
     linked: Mapping[str, bool],
+    weeks: Sequence[dt.date],
+    baseline_weeks: int,
 ) -> list[dict[str, Any]]:
     """Wikipedia の A と Trends の G の週次相関（分析計画7節、11節）。
 
-    wiki と trends_raw は分析期間の週だけを持つ。相関は、A と G の両方に値の
-    ある週のピアソンの相関。0.5未満を「連動しない論点」とする。
+    判定（not_linked）は、直前 baseline_weeks 週の中央からのずれどうしの相関で
+    行う。値そのものの相関も並べるが、判定には使わない。wiki と trends_raw は
+    分析期間の週だけを持つ。
     """
     rows = []
     for tid in names:
         raw = trends_raw.get(tid, {})
         xs = [v for v in raw.values() if v is not None]
-        g = trends_log(raw)
+        g = trends_log(raw) or {}
         a = wiki.get(tid, {})
-        common = sorted(set(a) & set(g)) if g is not None else []
-        c = pearson([a[w] for w in common], [g[w] for w in common]) if g else None
+        c_dev, n_dev = (None, 0)
+        c_lev, n_lev = (None, 0)
+        if g:
+            c_dev, n_dev = _corr_on(
+                deviations(a, weeks, baseline_weeks),
+                deviations(g, weeks, baseline_weeks),
+            )
+            c_lev, n_lev = _corr_on(a, g)
         rows.append(
             {
                 "topic_id": tid,
                 "topic_name": names[tid],
-                "n_weeks": len(common),
+                "corr_dev": c_dev,
+                "n_weeks_dev": n_dev,
+                "below_dev": _below(c_dev),
+                "corr_level": c_lev,
+                "n_weeks_level": n_lev,
+                "below_level": _below(c_lev),
+                "not_linked": _below(c_dev),
                 "trends_max_raw": max(xs) if xs else None,
                 "n_zero_weeks": sum(v == 0 for v in xs),
-                "corr": c,
-                "not_linked": None if c is None else c < TRENDS_CORR_TARGET,
                 "trends_all_windows_linked": linked.get(tid),
             }
         )
     return rows
+
+
+def _first_diff(
+    series: Mapping[dt.date, float], shift: int = 0
+) -> dict[dt.date, float]:
+    """前週との差。キーは週 + shift 週（shift=1 なら1週あとの週に当てる）。"""
+    return {
+        w + dt.timedelta(weeks=shift): v - series[w - dt.timedelta(weeks=1)]
+        for w, v in series.items()
+        if (w - dt.timedelta(weeks=1)) in series
+    }
+
+
+def trends_trend_checks(
+    wiki: Mapping[str, Mapping[dt.date, float]],
+    trends_raw: Mapping[str, Mapping[dt.date, float | None]],
+    shocks: Mapping[str, set[dt.date]],
+    weeks: Sequence[dt.date],
+    baseline_weeks: int,
+    edge_weeks: int = 52,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """連動の判定を直した経緯の裏づけ（分析計画11節、2026-11-15の項の3）。
+
+    - A と G の両方に値のある週を古い順に並べ、最後の edge_weeks 週の平均から
+      最初の edge_weeks 週の平均を引く。
+    - 前週との差どうしの相関。同じ週、G を1週前にずらした場合（A の週 t と
+      G の週 t−1）、1週後にずらした場合（A の週 t と G の週 t+1）。
+    - Wikipedia のショックの週のうち、G のずれが定義できる週と、それが正の週。
+    """
+    rows = []
+    n_def = n_pos = 0
+    for tid, raw in sorted(trends_raw.items()):
+        g = trends_log(raw)
+        a = wiki.get(tid, {})
+        if not g:
+            continue
+        common = sorted(set(a) & set(g))
+        row: dict[str, Any] = {"topic_id": tid, "n_common": len(common)}
+        if len(common) >= 2 * edge_weeks:
+            head, tail = common[:edge_weeks], common[-edge_weeks:]
+            for k, s in (("a", a), ("g", g)):
+                row[f"{k}_last_minus_first"] = statistics.mean(
+                    s[w] for w in tail
+                ) - statistics.mean(s[w] for w in head)
+        da = _first_diff(a)
+        for label, shift in (("same", 0), ("g_lag1", 1), ("g_lead1", -1)):
+            row[f"diff_corr_{label}"] = _corr_on(da, _first_diff(g, shift))[0]
+        gd = deviations(g, weeks, baseline_weeks)
+        sw = [w for w in shocks.get(tid, set()) if w in gd]
+        row["n_shock_weeks"] = len(shocks.get(tid, set()))
+        row["n_shock_g_dev_defined"] = len(sw)
+        row["n_shock_g_dev_positive"] = sum(gd[w] > 0 for w in sw)
+        n_def += len(sw)
+        n_pos += row["n_shock_g_dev_positive"]
+        rows.append(row)
+
+    def med(key: str) -> float | None:
+        xs = [r[key] for r in rows if r.get(key) is not None]
+        return statistics.median(xs) if xs else None
+
+    summary = {
+        "edge_weeks": edge_weeks,
+        "n_topics_compared": sum("a_last_minus_first" in r for r in rows),
+        "n_a_down": sum(r.get("a_last_minus_first", 0) < 0 for r in rows),
+        "n_g_up": sum(r.get("g_last_minus_first", 0) > 0 for r in rows),
+        "diff_corr_median_same": med("diff_corr_same"),
+        "diff_corr_median_g_lag1": med("diff_corr_g_lag1"),
+        "diff_corr_median_g_lead1": med("diff_corr_g_lead1"),
+        "n_shock_weeks": sum(r["n_shock_weeks"] for r in rows),
+        "n_shock_g_dev_defined": n_def,
+        "n_shock_g_dev_positive": n_pos,
+    }
+    return rows, summary
 
 
 def read_trends_raw(
@@ -1086,24 +1201,46 @@ def run(
     say("Trends")
     status = trends_status(interim, cfg)
     write_csv(status, out_dir / "trends_status.csv")
+    period_weeks = [
+        cfg.first_week + dt.timedelta(weeks=k)
+        for k in range((cfg.last_week - cfg.first_week).days // 7 + 1)
+    ]
+    b = cfg.main.baseline_weeks
+    trends_raw = read_trends_raw(interim, cfg)
     tr = trends_correlations(
         wiki,
-        read_trends_raw(interim, cfg),
+        trends_raw,
         {t.topic_id: t.name for t in topics},
         {r["topic_id"]: bool(r["linked"]) for r in status},
+        period_weeks,
+        b,
     )
     write_csv(tr, out_dir / "trends_correlation.csv")
-    defined = [r["corr"] for r in tr if r["corr"] is not None]
     summary["trends_correlation"] = {
         "scale_max": TRENDS_SCALE_MAX,
         "log_offset": TRENDS_LOG_OFFSET,
+        "baseline_weeks": b,
         "n_topics": len(tr),
-        "n_defined": len(defined),
-        "corr": quantiles(defined),
-        "n_not_linked": sum(1 for r in tr if r["not_linked"]),
-        "not_linked": [r["topic_id"] for r in tr if r["not_linked"]],
-        "undefined": [r["topic_id"] for r in tr if r["corr"] is None],
     }
+    for kind in ("dev", "level"):
+        cs = [r[f"corr_{kind}"] for r in tr if r[f"corr_{kind}"] is not None]
+        below = [r["topic_id"] for r in tr if r[f"below_{kind}"]]
+        summary["trends_correlation"][kind] = {
+            "n_defined": len(cs),
+            "corr": quantiles(cs),
+            "n_negative": sum(c < 0 for c in cs),
+            "n_below_target": len(below),
+            "below_target": below,
+            "undefined": [r["topic_id"] for r in tr if r[f"corr_{kind}"] is None],
+        }
+    summary["trends_correlation"]["n_not_linked"] = sum(
+        1 for r in tr if r["not_linked"]
+    )
+    checks, check_summary = trends_trend_checks(
+        wiki, trends_raw, stored, period_weeks, b
+    )
+    write_csv(checks, out_dir / "trends_trend_checks.csv")
+    summary["trends_trend_checks"] = check_summary
     rc = trends_recheck(trends_dir, recheck_dir) if recheck_dir.is_dir() else []
     if rc:
         write_csv(rc, out_dir / "trends_recheck.csv")
