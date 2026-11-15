@@ -109,6 +109,7 @@ class FakeWorld:
             day += dt.timedelta(days=1)
         self.posted_until = D(2026, 10, 20)
         self.wiki_until = D(2026, 10, 31)
+        self.article_until: D | None = None
         self.agg_views: dict[D, int] = {}
         self.article_views: dict[tuple[str, D], int] = {}
         self.redirects = {"りんご": "りんご税"}
@@ -203,6 +204,8 @@ class FakeWorld:
             title = parts[-4].replace("_", " ")
             items = []
             for d in days:
+                if self.article_until is not None and d > self.article_until:
+                    continue  # 記事ごとのデータが全体より遅れて載る
                 v = self.article_views.get((title, d), 100)
                 if v > 0:
                     items.append({"timestamp": f"{d:%Y%m%d}00", "views": v})
@@ -683,6 +686,46 @@ def test_aggregate_moderately_off_warns_and_continues(env):
     rec = last_record(e)
     assert "aggregate_views" in codes(rec, "warning")
     assert codes(rec, "error") == set()
+
+
+def test_day_not_yet_posted_for_articles_is_taken_next_run(env):
+    e = env
+    # 全体は11月14日まであるが、記事ごとはまだ13日までしか載っていない。
+    e["world"].article_until = D(2026, 11, 13)
+    assert run(e) == daily.EXIT_OK
+    rec = last_record(e)
+    assert "articles_not_posted" in codes(rec, "warning")
+    assert rec["stages"]["wikimedia"]["result"]["articles_not_posted_from"] == (
+        "2026-11-14"
+    )
+    assert rec["latest"]["wikimedia"] == "2026-11-13"
+    pv = pq.read_table(e["settings"].interim / "pageviews_daily.parquet").to_pydict()
+    assert max(pv["date"]) == D(2026, 11, 13)  # 14日を0として取り込まない
+    raw = wikimedia.RawStore(e["settings"].raw / "wikimedia")
+    ends = {
+        r["condition"]["end"]
+        for r in raw.records.values()
+        if r["kind"] == "per-article"
+    }
+    assert "2026-11-14" not in ends
+
+    # 次の実行で、14日から取り直して取り込む。
+    e["world"].article_until = None
+    e["world"].wiki_until = D(2026, 11, 15)
+    e["world"].wiki_log.clear()
+    assert run(
+        e, as_of=AS_OF + dt.timedelta(days=1), now=NOW + dt.timedelta(days=1)
+    ) == (daily.EXIT_OK)
+    rec = last_record(e)
+    assert "articles_not_posted" not in codes(rec)
+    per_article = [u for u in e["world"].wiki_log if "/per-article/" in u]
+    assert per_article and all(u.endswith("/20261114/20261115") for u in per_article)
+    pv = pq.read_table(e["settings"].interim / "pageviews_daily.parquet").to_pydict()
+    rows = dict(
+        zip(zip(pv["article"], pv["date"], strict=True), pv["views"], strict=True)
+    )
+    assert rows[("みかん", D(2026, 11, 14))] == 100
+    assert max(pv["date"]) == D(2026, 11, 15)
 
 
 def test_stale_wikimedia_stops(env):

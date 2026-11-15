@@ -70,7 +70,12 @@ LEVEL_CHECKS = (
     "meeting_speech_count",
     "kokkai_stale",
 )
-OTHER_CHECKS = ("aggregate_views", "kokkai_records_decreased", "wikimedia_stale")
+OTHER_CHECKS = (
+    "aggregate_views",
+    "kokkai_records_decreased",
+    "wikimedia_stale",
+    "articles_not_posted",
+)
 
 STATUS_CODES = {
     "missing": "article_missing",
@@ -457,13 +462,71 @@ def check_wikimedia_stale(run: Run, latest: dt.date) -> int:
     return lag
 
 
-def promote_wikimedia(staging_root: Path, raw_wiki: Path) -> int:
-    """仮置き場の応答を本来の場所へ移す。全体の404は、データがないので移さない。"""
+def _first_revision_dates(
+    raw_wiki: Path, articles: list[str], overrides: dict[str, pw.Override]
+) -> dict[str, dt.date | None]:
+    """記事名ごとの初版の日。前処理と同じく、上書きがあれば参照先のページの日を使う。"""
+    store = wikimedia.RawStore(raw_wiki / pw.FIRST_REVISION_DIR)
+    out: dict[str, dt.date | None] = {}
+    for a in articles:
+        ov = overrides.get(a)
+        out[a] = pw.load_first_revision(store, ov.history_page if ov else a).date
+    return out
+
+
+def unposted_from(
+    run: Run,
+    starts: dict[str, dt.date],
+    new: dict[str, pw.Series],
+    first_revs: dict[str, dt.date | None],
+    check_from: dt.date,
+    latest: dt.date,
+) -> dt.date | None:
+    """記事ごとの閲覧数がまだ載っていない最初の日。なければ None。
+
+    check_from から latest までの各日について、その日に追跡している記事名
+    （取得の範囲に入り、初版の日を過ぎているもの）の min_missing_share 以上が
+    応答にない日を、まだ載っていない日とみなす。
+    """
+    share = run.check("articles_not_posted")["min_missing_share"]
+    if check_from > latest:
+        return None
+    for d in pw.calendar(check_from, latest):
+        tracked = [
+            a
+            for a, st in starts.items()
+            if st <= d and first_revs.get(a) is not None and first_revs[a] <= d
+        ]
+        if not tracked:
+            continue
+        missing = [a for a in tracked if a not in new or d not in new[a].views]
+        if len(missing) >= share * len(tracked):
+            run.flag(
+                "articles_not_posted",
+                f"{d}: 追跡している記事名 {len(tracked)} 件のうち {len(missing)} 件が"
+                f"応答にない。まだ載っていない日とみなし、{d} 以降は取り込まずに"
+                "次の実行で取り直す",
+                WARNING,
+            )
+            return d
+    return None
+
+
+def promote_wikimedia(
+    staging_root: Path, raw_wiki: Path, keep_articles: set[str]
+) -> int:
+    """仮置き場の応答を本来の場所へ移す。
+
+    記事ごとの応答は keep_articles に入っているものだけを移す（まだ載っていない日を
+    含む応答は移さない）。全体の404は、データがないので移さない。
+    """
     staging = wikimedia.RawStore(staging_root)
     main = wikimedia.RawStore(raw_wiki)
     n = 0
     for req_id, rec in staging.records.items():
         if rec.get("kind") == "aggregate" and rec.get("status") != 200:
+            continue
+        if rec.get("kind") == "per-article" and req_id not in keep_articles:
             continue
         body = (staging_root / rec["path"]).read_bytes()
         rest = {k: v for k, v in rec.items() if k not in ("id", "path")}
@@ -530,40 +593,65 @@ def stage_wikimedia(run: Run, fetcher: wikimedia.Fetcher) -> dict[str, Any]:
 
     # 記事ごと。記事名ごとに、前回の最後の日の翌日から最新日まで。
     before = article_coverage(raw_wiki)
-    groups: dict[dt.date, list[str]] = {}
-    for a in articles:
-        start = (
-            before[a].end + dt.timedelta(days=1) if a in before else s.wiki_first_day
+    starts = {
+        a: before[a].end + dt.timedelta(days=1) if a in before else s.wiki_first_day
+        for a in articles
+    }
+
+    def fetch_until(end: dt.date) -> tuple[dict[str, pw.Series], set[str]]:
+        groups: dict[dt.date, list[str]] = {}
+        for a, start in starts.items():
+            if start <= end:
+                groups.setdefault(start, []).append(a)
+        for start, names in sorted(groups.items()):
+            wikimedia.fetch_articles(
+                fetcher,
+                staging,
+                [wikimedia.Topic("daily", "daily", tuple(names))],
+                start,
+                end,
+                summary,
+                now=run.utc_now,
+            )
+        got: dict[str, pw.Series] = {}
+        ids: set[str] = set()
+        for req_id, rec in staging.records.items():
+            if rec.get("kind") != "per-article":
+                continue
+            cond = rec["condition"]
+            a = cond["article"].strip()
+            if (
+                starts.get(a) == dt.date.fromisoformat(cond["start"])
+                and cond["end"] == end.isoformat()
+            ):
+                got[a] = _record_series(staging_root, rec)
+                ids.add(req_id)
+        return got, ids
+
+    new, keep = fetch_until(latest)
+    first_revs = _first_revision_dates(raw_wiki, articles, overrides)
+    # 調べるのは、前回の全体の最新日より後の日（今回新しく取った日）だけである。
+    cutoff = unposted_from(
+        run, starts, new, first_revs, agg_last + dt.timedelta(days=1), latest
+    )
+    if cutoff is not None:
+        # まだ載っていない日とそれ以降は取り込まない。前日までを取り直して使い、
+        # 次の実行で cutoff から取り直す。
+        latest = cutoff - dt.timedelta(days=1)
+        new, keep = (
+            fetch_until(latest)
+            if any(st <= latest for st in starts.values())
+            else ({}, set())
         )
-        if start <= latest:
-            groups.setdefault(start, []).append(a)
-    for start, names in sorted(groups.items()):
-        wikimedia.fetch_articles(
-            fetcher,
-            staging,
-            [wikimedia.Topic("daily", "daily", tuple(names))],
-            start,
-            latest,
-            summary,
-            now=run.utc_now,
-        )
-    wanted = {(a, start) for start, names in groups.items() for a in names}
-    new: dict[str, pw.Series] = {}
-    for rec in staging.records.values():
-        if rec.get("kind") != "per-article":
-            continue
-        cond = rec["condition"]
-        key = (cond["article"].strip(), dt.date.fromisoformat(cond["start"]))
-        if key in wanted and cond["end"] == latest.isoformat():
-            new[key[0]] = _record_series(staging_root, rec)
     check_zero_views(run, before, new)
     lag = check_wikimedia_stale(run, latest)
     run.record["latest"]["wikimedia"] = latest.isoformat()
 
     run.stop_if_errors()
-    promoted = promote_wikimedia(staging_root, raw_wiki)
+    promoted = promote_wikimedia(staging_root, raw_wiki, keep)
     return {
         "latest": latest.isoformat(),
+        "articles_not_posted_from": cutoff.isoformat() if cutoff else None,
         "lag_days": lag,
         "new_days": (latest - agg_last).days,
         "articles_updated": len(new),
@@ -863,7 +951,6 @@ def stage_pageviews(run: Run) -> dict[str, Any]:
         s.interim,
         wikimedia.unique_articles(wikimedia.load_topics(s.topics)),
         pw.load_overrides(ps.load_config(s.preprocess)),
-        merge_ranges=True,
     )
     return {
         "period": r["period"],

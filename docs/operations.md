@@ -36,7 +36,9 @@
 
 会議録の一覧とキーワード検索は、同じ月に収まる古いディレクトリを `data/raw/kokkai_replaced/{実行日}/` へ移してから、新しいものを入れる。全文は日ごとのディレクトリ（`meeting/2026-11-03_2026-11-03` など）で、同じ名前のものだけを置き換える。過去分の一括取得の、複数の月にまたがるディレクトリ（検索の年ごとの結果）は動かさない。
 
-閲覧数は、記事名ごとに期間の違う応答が並ぶ。毎日の更新は `build_pageviews(..., merge_ranges=True)` でつないで表を作る。手で作り直すときは `python -m kokkai_agenda.preprocess pageviews --merge-ranges` とする。`--merge-ranges` をつけないと、記事名ごとに最後の応答しか使わない（過去分の一括取得のときの動作）。
+閲覧数は、記事名ごとに期間の違う応答が並ぶ。前処理（`python -m kokkai_agenda.preprocess pageviews`）はそれらをつないで表を作る。つなぎ方は `docs/data_format.md` の閲覧数の表の節にある。
+
+記事ごとの閲覧数は、全体より遅れて載ることがある。新しく取った日のうち、追跡している記事名（初版の日を過ぎているもの）の半分以上（`checks.articles_not_posted.min_missing_share`）が応答にない日は、まだ載っていない日とみなす。その日とそれ以降は取り込まず、前日までを取り直して使い、次の実行でその日から取り直す。載っていない日を閲覧0として取り込まないためである。この扱いをしたことは `articles_not_posted`（warning）として記録に残る。
 
 ## 異常の条件
 
@@ -53,13 +55,14 @@ level が error の条件は止まり、warning は記録して進む。閾値�
 | `disambiguation` | warning | 曖昧さ回避ページになった |
 | `article_zero_views` | error | 直前28日の中央値が20以上の記事で、新しい日がすべて0 |
 | `aggregate_views` | warning / error | 日本語版全体が直前28日の中央値の0.8倍未満か1.4倍超で warning、0.5倍未満か2倍超で error |
+| `articles_not_posted` | warning | 追跡している記事名の半分以上が応答にない日がある。その日以降は取り込まず、次の実行で取り直す |
 | `meeting_speech_count` | warning | 新しく載った会議の発言数が1未満か1,000超 |
 | `kokkai_records_decreased` | warning / error | 取った月の会議か発言の数が減った。減った割合が5%を超えたら error |
 | `wikimedia_stale` | warning / error | 閲覧数の最新日が UTC の今日から3日以上遅れたら warning、5日以上で error |
 | `kokkai_stale` | warning | 会議の一覧の最新の開催日が60日より前 |
 | `stage_failed` | error | 前処理・指標・サイトの段階が例外で止まった |
 
-根拠が弱い閾値は、`aggregate_views` の error の幅、`kokkai_records_decreased` の5%、`wikimedia_stale` の日数、`kokkai_stale` の60日である。`article_zero_views` と `aggregate_views` の warning の幅は、2016〜2026-10の実データの分布から決めた。
+根拠が弱い閾値は、`articles_not_posted` の半分、`aggregate_views` の error の幅、`kokkai_records_decreased` の5%、`wikimedia_stale` の日数、`kokkai_stale` の60日である。`article_zero_views` と `aggregate_views` の warning の幅は、2016〜2026-10の実データの分布から決めた。
 
 ## 記録の読み方
 

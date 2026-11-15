@@ -183,13 +183,7 @@ def build_parser() -> argparse.ArgumentParser:
             help="記事の初版の日をMediaWiki APIで取る（生データに追加）",
         )
     )
-    pv = sub.add_parser("pageviews", help="記事×日の閲覧数の表を作る")
-    common(pv)
-    pv.add_argument(
-        "--merge-ranges",
-        action="store_true",
-        help="期間の違う応答をつないで使う。毎日の更新のあとはこれをつける",
-    )
+    common(sub.add_parser("pageviews", help="記事×日の閲覧数の表を作る"))
     common(sub.add_parser("checks", help="総発言数と会議単位の中身を確かめる"))
     return p
 
@@ -229,7 +223,6 @@ def main(argv: list[str] | None = None) -> int:
             args.out_dir,
             wikimedia.unique_articles(wikimedia.load_topics(args.topics)),
             pw.load_overrides(cfg),
-            merge_ranges=args.merge_ranges,
         )
         print(json.dumps(report, ensure_ascii=False, indent=1))
     elif args.command == "checks":
