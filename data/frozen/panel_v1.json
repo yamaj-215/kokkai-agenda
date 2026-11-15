@@ -1,0 +1,546 @@
+{
+ "version": "v1",
+ "built_on": "2026-11-15",
+ "code_commit": "6c15d3fda4741a08c934c067200925c6512ec5b7",
+ "code_dirty": false,
+ "period": {
+  "first_week": "2016-01-04",
+  "last_week": "2026-08-24",
+  "first_day": "2016-01-04",
+  "last_day": "2026-08-30",
+  "n_weeks": 556,
+  "n_days": 3892
+ },
+ "n_topics": 55,
+ "n_topics_main_analysis": 52,
+ "main_spec": "t3_b8_o1_q8",
+ "inputs": [
+  {
+   "file": "interim/diet_index_weekly.parquet",
+   "sha256": "ac51b36d012c10b0a755b43bb9b88c01832d14c12ad546da3f68d30940422ec2",
+   "rows": 31075
+  },
+  {
+   "file": "interim/diet_index_daily.parquet",
+   "sha256": "a3acc50da284938244c0c4aac22b5278b8303dd758924f601d7c1840f89c0ac8",
+   "rows": 217470
+  },
+  {
+   "file": "interim/attention_weekly.parquet",
+   "sha256": "5b54a451daeb407e3b91398208e7fa23c60b16773dca64715349c5150cffab0c",
+   "rows": 62150
+  },
+  {
+   "file": "interim/attention_shocks.parquet",
+   "sha256": "bfe4d3e032e0681dd65913da6730fdfc210948fd1d52cf08b9871383b36a00d2",
+   "rows": 42355
+  },
+  {
+   "file": "interim/pageviews_daily.parquet",
+   "sha256": "fb596af7313b5e5fa5b5432ff944fce7bd9c419cbfb9d6744a9f58fd98b3beea",
+   "rows": 644991
+  },
+  {
+   "file": "interim/pageviews_aggregate_daily.parquet",
+   "sha256": "7c9c5f9ea42e89cfe0f95e9dda00262cce2763c62c80689ea5549ea19a0c4f52",
+   "rows": 3957
+  }
+ ],
+ "configs": [
+  {
+   "file": "config/topics.yaml",
+   "sha256": "d7a10352797b9e44af5b89360367eb23093350fa981dd6112b6da4376f812cdb"
+  },
+  {
+   "file": "config/shocks.yaml",
+   "sha256": "6d4de77008073312cd9f9a5321a7a27bef8a9661620f0571ffca054f38fe91ff"
+  },
+  {
+   "file": "config/diet_sessions.csv",
+   "sha256": "6088877bb7248ade116acbb721f3d76e4b569729d301269b5d3d189f3f736c04",
+   "rows": 33
+  },
+  {
+   "file": "annotation/shock_triggers.csv",
+   "sha256": "13cee0cfa347128eaf01e1d9f780765eb8d589d7e65088bd1e72e02d1f5f675d",
+   "rows": 30
+  }
+ ],
+ "outputs": [
+  {
+   "file": "panel_v1.parquet",
+   "rows": 30580,
+   "sha256": "c8bac4f95fd7757e439928af432dd68a0ece12c2149338671cd60c77a6cdb15b"
+  },
+  {
+   "file": "panel_v1_daily.parquet",
+   "rows": 214060,
+   "sha256": "ea72637fc91a13edb5a48c8edf7d4326455731b41235891a22467025938bdc71"
+  },
+  {
+   "file": "panel_v1_shocks.parquet",
+   "rows": 41995,
+   "sha256": "b5adf06578e4a356c6e46571b2063f439c42d7145a7aab262f4985c81e627a49"
+  }
+ ],
+ "checks": {
+  "rows": {
+   "weekly": 30580,
+   "daily": 214060,
+   "shocks": 41995,
+   "shocks_main": 1212
+  },
+  "n_topics": 55,
+  "n_topics_main_analysis": 52,
+  "n_topics_validation": 10,
+  "n_weeks": 556,
+  "n_days": 3892,
+  "y_missing_weeks_total": 8855,
+  "y_missing_weeks_per_topic": {
+   "min": 161,
+   "max": 161
+  },
+  "weeks_with_meetings_but_zero_denominator": 55,
+  "attention_missing_weeks_total": 919,
+  "attention_missing_reasons": {
+   "no_article": 919
+  },
+  "daily_attention_missing_days": 6428,
+  "daily_days_with_meeting": 1544,
+  "main_shocks_weekly": 1212,
+  "main_shocks_main_analysis": 1145,
+  "main_shocks_in_shock_table": 1212,
+  "shocks_by_spec": {
+   "t2.5_b12_o0_q0": 1020,
+   "t2.5_b12_o0_q8": 1015,
+   "t2.5_b12_o1_q0": 1021,
+   "t2.5_b12_o1_q8": 1016,
+   "t2.5_b6_o0_q0": 1776,
+   "t2.5_b6_o0_q8": 1767,
+   "t2.5_b6_o1_q0": 1776,
+   "t2.5_b6_o1_q8": 1766,
+   "t2.5_b8_o0_q0": 1404,
+   "t2.5_b8_o0_q8": 1393,
+   "t2.5_b8_o1_q0": 1403,
+   "t2.5_b8_o1_q8": 1392,
+   "t3_b12_o0_q0": 856,
+   "t3_b12_o0_q8": 852,
+   "t3_b12_o1_q0": 856,
+   "t3_b12_o1_q8": 852,
+   "t3_b6_o0_q0": 1560,
+   "t3_b6_o0_q8": 1553,
+   "t3_b6_o1_q0": 1561,
+   "t3_b6_o1_q8": 1553,
+   "t3_b8_o0_q0": 1221,
+   "t3_b8_o0_q8": 1212,
+   "t3_b8_o1_q0": 1221,
+   "t3_b8_o1_q8": 1212,
+   "t4_b12_o0_q0": 624,
+   "t4_b12_o0_q8": 618,
+   "t4_b12_o1_q0": 624,
+   "t4_b12_o1_q8": 618,
+   "t4_b6_o0_q0": 1171,
+   "t4_b6_o0_q8": 1166,
+   "t4_b6_o1_q0": 1172,
+   "t4_b6_o1_q8": 1166,
+   "t4_b8_o0_q0": 897,
+   "t4_b8_o0_q8": 892,
+   "t4_b8_o1_q0": 897,
+   "t4_b8_o1_q8": 892
+  },
+  "trigger_ranked_rows": 30,
+  "trigger_outside_politics": 15,
+  "trigger_outside_politics_main_analysis": 13,
+  "in_session_weeks": 323,
+  "dissolution_gap_weeks": 17,
+  "dissolution_gap_week_starts": [
+   "2017-10-02",
+   "2017-10-09",
+   "2017-10-16",
+   "2017-10-23",
+   "2017-10-30",
+   "2021-10-18",
+   "2021-10-25",
+   "2021-11-01",
+   "2021-11-08",
+   "2024-10-14",
+   "2024-10-21",
+   "2024-10-28",
+   "2024-11-04",
+   "2026-01-26",
+   "2026-02-02",
+   "2026-02-09",
+   "2026-02-16"
+  ],
+  "in_session_days": 2241,
+  "range": {
+   "y_per_1000": {
+    "min": 0.0,
+    "max": 603.3755274261604
+   },
+   "attention": {
+    "min": -19.396653068660274,
+    "max": -6.716144309764882
+   },
+   "daily_attention": {
+    "min": -17.77656082326197,
+    "max": -5.655131159362391
+   }
+  },
+  "mismatch_vs_source": {
+   "n_match": 0,
+   "n_speeches_all": 0,
+   "n_meeting_days": 0,
+   "n_meetings": 0,
+   "n_meetings_touched": 0,
+   "n_chars_match": 0,
+   "n_chars_substantive": 0,
+   "share_chars": 0,
+   "share_meetings": 0,
+   "attention": 0,
+   "views": 0,
+   "total_views": 0,
+   "n_articles": 0,
+   "attention_missing_reason": 0,
+   "y_per_1000_vs_share_speeches_all": 0
+  },
+  "mismatch_daily_sum_vs_weekly": {
+   "n_match": 0,
+   "n_speeches_all": 0,
+   "n_meetings": 0,
+   "total_views": 0
+  }
+ },
+ "checks_per_topic": [
+  {
+   "topic_id": "consumption_tax",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 0,
+   "main_shocks": 21
+  },
+  {
+   "topic_id": "prices",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 0,
+   "main_shocks": 19
+  },
+  {
+   "topic_id": "furusato_nozei",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 0,
+   "main_shocks": 19
+  },
+  {
+   "topic_id": "fufu_bessei",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 0,
+   "main_shocks": 26
+  },
+  {
+   "topic_id": "same_sex_marriage",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 0,
+   "main_shocks": 26
+  },
+  {
+   "topic_id": "hate_speech",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 0,
+   "main_shocks": 20
+  },
+  {
+   "topic_id": "covid19",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 211,
+   "main_shocks": 16
+  },
+  {
+   "topic_id": "dementia",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 0,
+   "main_shocks": 25
+  },
+  {
+   "topic_id": "passive_smoking",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 0,
+   "main_shocks": 20
+  },
+  {
+   "topic_id": "food_security",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 0,
+   "main_shocks": 20
+  },
+  {
+   "topic_id": "rice",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 0,
+   "main_shocks": 22
+  },
+  {
+   "topic_id": "livestock_disease",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 0,
+   "main_shocks": 30
+  },
+  {
+   "topic_id": "whaling",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 0,
+   "main_shocks": 23
+  },
+  {
+   "topic_id": "minimum_wage",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 0,
+   "main_shocks": 27
+  },
+  {
+   "topic_id": "overwork",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 0,
+   "main_shocks": 16
+  },
+  {
+   "topic_id": "parental_leave",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 0,
+   "main_shocks": 18
+  },
+  {
+   "topic_id": "bullying",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 0,
+   "main_shocks": 17
+  },
+  {
+   "topic_id": "school_refusal",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 0,
+   "main_shocks": 22
+  },
+  {
+   "topic_id": "climate_change",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 0,
+   "main_shocks": 20
+  },
+  {
+   "topic_id": "wildlife_damage",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 252,
+   "main_shocks": 15
+  },
+  {
+   "topic_id": "nuclear_power",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 0,
+   "main_shocks": 22
+  },
+  {
+   "topic_id": "renewable_energy",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 0,
+   "main_shocks": 15
+  },
+  {
+   "topic_id": "treated_water",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 364,
+   "main_shocks": 8
+  },
+  {
+   "topic_id": "foreign_workers",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 0,
+   "main_shocks": 16
+  },
+  {
+   "topic_id": "refugees",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 0,
+   "main_shocks": 25
+  },
+  {
+   "topic_id": "rideshare",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 0,
+   "main_shocks": 21
+  },
+  {
+   "topic_id": "road_rage",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 0,
+   "main_shocks": 24
+  },
+  {
+   "topic_id": "death_penalty",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 0,
+   "main_shocks": 28
+  },
+  {
+   "topic_id": "retrial",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 0,
+   "main_shocks": 29
+  },
+  {
+   "topic_id": "fraud",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 0,
+   "main_shocks": 21
+  },
+  {
+   "topic_id": "cannabis",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 0,
+   "main_shocks": 27
+  },
+  {
+   "topic_id": "joint_custody",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 0,
+   "main_shocks": 23
+  },
+  {
+   "topic_id": "pension",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 0,
+   "main_shocks": 19
+  },
+  {
+   "topic_id": "public_assistance",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 0,
+   "main_shocks": 16
+  },
+  {
+   "topic_id": "birthrate",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 0,
+   "main_shocks": 19
+  },
+  {
+   "topic_id": "childcare_waitlist",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 0,
+   "main_shocks": 19
+  },
+  {
+   "topic_id": "child_abuse",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 0,
+   "main_shocks": 22
+  },
+  {
+   "topic_id": "minpaku",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 0,
+   "main_shocks": 17
+  },
+  {
+   "topic_id": "casino",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 0,
+   "main_shocks": 27
+  },
+  {
+   "topic_id": "overtourism",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 0,
+   "main_shocks": 18
+  },
+  {
+   "topic_id": "counterstrike",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 92,
+   "main_shocks": 20
+  },
+  {
+   "topic_id": "nk_missiles",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 0,
+   "main_shocks": 31
+  },
+  {
+   "topic_id": "futenma",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 0,
+   "main_shocks": 25
+  },
+  {
+   "topic_id": "ai",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 0,
+   "main_shocks": 21
+  },
+  {
+   "topic_id": "cybersecurity",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 0,
+   "main_shocks": 21
+  },
+  {
+   "topic_id": "my_number",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 0,
+   "main_shocks": 23
+  },
+  {
+   "topic_id": "online_defamation",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 0,
+   "main_shocks": 20
+  },
+  {
+   "topic_id": "abduction",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 0,
+   "main_shocks": 28
+  },
+  {
+   "topic_id": "northern_territories",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 0,
+   "main_shocks": 27
+  },
+  {
+   "topic_id": "senkaku",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 0,
+   "main_shocks": 27
+  },
+  {
+   "topic_id": "nuclear_disarmament",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 0,
+   "main_shocks": 30
+  },
+  {
+   "topic_id": "constitution",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 0,
+   "main_shocks": 28
+  },
+  {
+   "topic_id": "imperial_succession",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 0,
+   "main_shocks": 24
+  },
+  {
+   "topic_id": "megaquake",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 0,
+   "main_shocks": 29
+  },
+  {
+   "topic_id": "heavy_rain",
+   "y_missing_weeks": 161,
+   "attention_missing_weeks": 0,
+   "main_shocks": 20
+  }
+ ]
+}
