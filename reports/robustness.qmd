@@ -1,0 +1,365 @@
+---
+title: "頑健性の確認 仕様を替えても結論は保たれるか"
+lang: ja
+format:
+  html:
+    toc: true
+    embed-resources: true
+execute:
+  echo: false
+  warning: false
+jupyter: python3
+---
+
+```{python}
+#| label: setup
+import csv
+import json
+from pathlib import Path
+
+OUT = Path("robustness")
+S = json.loads((OUT / "summary.json").read_text(encoding="utf-8"))
+RT = json.loads((OUT / "runtime.json").read_text(encoding="utf-8"))
+
+
+def read(name):
+    with (OUT / name).open(encoding="utf-8", newline="") as f:
+        return list(csv.DictReader(f))
+
+
+R = read("specs.csv")
+SP = {r["name"]: r for r in R}
+
+
+def num(x):
+    return None if x in (None, "") else float(x)
+
+
+def f2(x):
+    x = num(x) if isinstance(x, str) else x
+    return "—" if x is None else f"{x:.2f}"
+
+
+def f3(x):
+    x = num(x) if isinstance(x, str) else x
+    return "—" if x is None else f"{x:.3f}"
+
+
+def fp(x):
+    x = num(x) if isinstance(x, str) else x
+    if x is None:
+        return "—"
+    return f"{x:.3f}" if x >= 0.001 else f"{x:.1e}"
+
+
+def pc(x):
+    return "—" if x is None else f"{100 * x:.0f}%"
+
+
+def ci(r):
+    return f"{f2(r['ci_lo'])}〜{f2(r['ci_hi'])}"
+
+
+def table(header, rows, caption=None, align=None):
+    align = align or ["l"] + ["r"] * (len(header) - 1)
+    sep = ["---:" if a == "r" else ":---" for a in align]
+    lines = ["| " + " | ".join(header) + " |", "| " + " | ".join(sep) + " |"]
+    lines += ["| " + " | ".join(str(c) for c in r) + " |" for r in rows]
+    if caption:
+        lines += ["", ": " + caption]
+    print("\n".join(lines) + "\n")
+
+
+VERDICT = {
+    "supported": "段階Bを満たす",
+    "not_confirmed": "区間が0を含む",
+    "pretrend_rejected": "事前の傾向が棄却",
+    "negative": "負で区間が0を含まない",
+    "not_estimable": "推定できない",
+}
+TRENDS_VERDICT = {
+    "consistent": "一致",
+    "withdraw": "取り下げ",
+    "attenuated": "減衰",
+    "larger_outside_rule": "規則の外（Trends 側が大きい）",
+    "not_estimable": "推定できない",
+}
+M = SP["main"]
+CA, CN, CL = S["curve_all"], S["curve_without_loo"], S["curve_loo"]
+TR = S["trends"]
+PT, PM = S["placebo"]["topic"], S["placebo"]["time"]
+INFO = S["info"]
+
+
+def row_of(name):
+    r = SP[name]
+    return [
+        r["label"],
+        r.get("n_events") or "—",
+        r.get("n_treated_topics") or "—",
+        f3(r["summary"]),
+        ci(r),
+        fp(r["pretrend_p"]),
+        VERDICT.get(r.get("verdict"), r.get("error") or "—"),
+    ]
+
+
+HEAD = ["仕様", "ショック", "処置の論点", "要約値", "95%区間", "事前の傾向 p", "判定"]
+ALIGN = ["l", "r", "r", "r", "r", "r", "l"]
+
+
+def fp4(x):
+    return f"{float(x):.4f}"
+
+
+def tr(name):
+    t = TR[name]
+    return f"{f2(t['summary'])}（{f2(t['ci'][0])}〜{f2(t['ci'][1])}）"
+```
+
+仕様を1つずつ替えた `{python} CA["n_estimated"]` の仕様のすべてで、要約値は主仕様と同じく正だった（`{python} pc(CA["share_same_sign"])`）。ブートストラップなどの95%区間が0を含まなかったのは `{python} CA["n_ci_excludes_zero"]` 仕様（`{python} pc(CA["share_ci_excludes_zero"])`）である。論点を1つずつ抜いた52仕様を除くと、`{python} CN["n_estimated"]` 仕様のうち `{python} CN["n_ci_excludes_zero"]`（`{python} pc(CN["share_ci_excludes_zero"])`）になる。符号が同じ仕様は8割を超えたので、分析計画9節の基準では「結果は仕様に左右される」には当たらない。主仕様の要約値は `{python} f2(M["summary"])`（ショック後1〜4週の係数の平均、発言1,000件あたり、95%区間 `{python} ci(M)`）である。
+
+段階Bの判断の規則を各仕様の区間に当てると、`{python} len(CA["changed"])` 仕様で判定が主仕様と違った。区間が0を含んだのは、全文のある期間（2024年以降のショック）に限った文字数の割合と埋め込みの指標、Trends でショックを定義した版、両方で同じ週にショックが出た週だけの版、値の相関で連動する18論点に絞った版である。先頭の記事名だけで注目を測った版は、事前の傾向の検定が p = `{python} fp4(SP["first_article"]["pretrend_p"])` で棄却された。どれも要約値は正である。
+
+Google Trends の3つの版は、分析計画7節の規則ではすべて「一致」だった。向きは主仕様と同じで、区間は主仕様の区間と重なる。ただし Trends でショックを定義した版の要約値は `{python} tr("trends_a")` で、区間は0を含む。この版だけを見れば、効果は確認できなかったことになる。
+
+偽の論点と偽の時点（それぞれ500回）では、主仕様の要約値 `{python} f2(M["summary"])` は偽の値のどれよりも大きかった。偽の値の分布の中央は `{python} f2(PT["q50"])`（偽の論点）と `{python} f2(PM["q50"])`（偽の時点）で、絶対値が主仕様以上だった割合は `{python} pc(PT["share_abs_ge_main"])` と `{python} pc(PM["share_abs_ge_main"])` である。
+
+主仕様は取り替えない（分析計画9節）。確認の結果は、段階Bの主張を支える方向にそろっている。弱いのは、全文のある期間だけの指標と、Trends で注目を測った版である。
+
+数字はすべて `python -m kokkai_agenda.robustness` の出力（`reports/robustness/`）から読んでいる。入力は固定パネル `data/frozen/panel_v1*.parquet`（2026-11-15に作った版）、`reports/validity/trends_correlation.csv`、Git 管理外の Trends のショックの表、閲覧数の表、埋め込みの表である。
+
+# 仕様の組み立て
+
+主仕様（分析計画4節）から1点だけを替えた仕様を推定した。すべての掛け合わせはしていない。例外は文字数の割合と埋め込みの指標で、どちらも全文のある `{python} INFO["fulltext_first_week"]` の週以降にしか値がないので、結果変数と期間の2つが同時に替わる。期間だけを替えた版（Y を同じ期間に限る）を参考に並べた。
+
+| 分類 | 仕様 | 数 |
+|---|---|---|
+| ショックの定義 | 閾値2.5、閾値4、基準6週、基準12週 | 4 |
+| 結果変数 | ポアソン擬似最尤、会議の割合、文字数の割合、埋め込みの指標 | 4 |
+| 記事の選び方 | 先頭の記事名だけで注目を測る | 1 |
+| 時間の単位 | 会議のあった週で数える | 1 |
+| 標本 | 解散の期間、2020年、3月と8月のショック、週の中で国会が先だったショックを除く | 4 |
+| 比較対象 | 同じ分野の論点を除く | 1 |
+| 推測の方法 | クラスタ化した標準誤差と t、論点と暦週の二方向クラスタ | 2 |
+| 論点 | 55論点、論点を1つずつ抜く | 53 |
+| Trends | (a) Trends のショック、(b) 連動する論点（2通り）、(c) 両方で同じ週 | 4 |
+
+仕様曲線には74仕様を入れた。参考として推定し、割合に入れなかったのは、閲覧数に1を足さない版と記事名が加わった週を除かない版（凍結の前に決めた設定で、設計資料5.7節の一覧にない）、Y を全文のある期間に限った版、週の中の前後を閲覧数の最大の日で判定した版である。
+
+設計資料と分析計画に書かれていない細部は、実データで回す前に次のように決め、`src/kokkai_agenda/robustness.py` の冒頭に書いてコミットした。結果を見たあとで仕様は変えていない。
+
+- 区間は、線形の仕様ではワイルドクラスタ・ブートストラップ（9,999回、種20261112）。ポアソンは主分析と同じく、クラスタ化した標準誤差と t(G−1) の区間である。どの仕様でどちらを使ったかは `specs.csv` の `ci_method` にある。
+- 「結果が変わった仕様」は、段階Bの判断の規則（要約値が正、区間が0を含まない、事前の傾向が棄却されない）をその仕様の区間に当てた判定が、主仕様と違う仕様とした。
+- 仕様曲線の割合は全74仕様で出し、論点を1つずつ抜いた52仕様を除いた22仕様でも出した。抜く仕様は数が多く、どれも主仕様に近いので、全体の割合を押し上げるからである。
+- ショックの閾値と基準期間を替えても、使うショックの週の範囲（2016-02-29〜2026-06-01の週）は替えない。比較対象もその設定のショックで決めた。
+- 会議の割合は「論点に触れた会議 ÷ 会議の数」、文字数の割合は「一致した発言の文字数 ÷ 実質的な発言の文字数」で、どちらも1,000を掛けた。埋め込みの指標は、類似度が論点ごとの閾値以上の発言の数を全発言数で割って1,000を掛けた。閾値の決まっていない2論点（`{python} "、".join(INFO["embedding"]["topics_without_threshold"])`）は欠測にした。閾値はキーワードを直す前に決めたものである。
+- 記事の選び方を替える版は、論点ごとに `config/topics.yaml` の先頭の記事名だけで A を作り、主仕様と同じ設定でショックを検出し直した。同じ手順で全記事名から作ると、パネルのショックと全セルで一致した（不一致 `{python} INFO["first_article"]["full_articles_mismatch_cells"]` セル）。記事名が1本だけの論点は `{python} INFO["first_article"]["n_topics_single_article"]` あり、その論点ではショックは変わらない。
+- 会議のあった週で数える版は、会議のあった週（`{python} INFO["meeting_weeks"]["n_meeting_weeks"]` 週）だけを並べた系列で窓を数えた。ショックの週に会議がなければ、そのあとの最初の会議のあった週を0週とした。並びの上で窓がはみ出す `{python} INFO["meeting_weeks"]["n_dropped_outside"]` 件のショックは使っていない。
+- 解散の期間と2020年は、窓（−8〜+12週）のどこかがその期間にかかるショックを除いた。定例の注目は、ショックの週の月曜が3月か8月のショックを全論点で除いた。論点を戦争関連・震災関連に限る分け方は決めていなかったので、単純な月の条件にした。
+- 同じ分野は `config/topics.yaml` の `field` で決めた。
+- 二方向クラスタの分散は V_論点 + V_週 − V_論点×週 で、それぞれに主分析と同じ小標本の補正をかけた。
+- Trends の版の細部は Trends の節に書く。
+
+# 仕様曲線
+
+![Y（発言1,000件あたり）を結果にした仕様の要約値と95%区間。灰色は論点を1つずつ抜いた仕様、黒が主仕様。点線は主仕様の値。](robustness/spec_curve.png)
+
+```{python}
+#| output: asis
+rows = []
+for label, c in (
+    ("全仕様", CA),
+    ("論点を1つ抜く仕様を除く", CN),
+    ("論点を1つ抜く仕様だけ", CL),
+):
+    rows.append(
+        [
+            label,
+            c["n_estimated"],
+            f"{c['n_same_sign']}（{pc(c['share_same_sign'])}）",
+            f"{c['n_ci_excludes_zero']}（{pc(c['share_ci_excludes_zero'])}）",
+            len(c["changed"]),
+        ]
+    )
+table(
+    ["仕様の集まり", "仕様", "符号が主仕様と同じ", "区間が0を含まない", "判定が変わった"],
+    rows,
+    caption="仕様曲線の集計（分析計画9節）",
+)
+```
+
+```{python}
+#| output: asis
+table(
+    HEAD,
+    [row_of(n) for n in CA["changed"]],
+    caption="段階Bの判定が主仕様と変わった仕様",
+    align=ALIGN,
+)
+```
+
+単位の違う4つの仕様（ポアソン、会議の割合、文字数の割合、埋め込み）は、別の図に並べた。
+
+![単位の違う仕様の要約値と95%区間。](robustness/spec_other_units.png)
+
+# ショックの定義
+
+```{python}
+#| output: asis
+names = ["main", "shock_t2.5", "shock_t4", "shock_b6", "shock_b12", "shock_o0", "shock_q0"]
+table(HEAD, [row_of(n) for n in names], caption="ショックの閾値と基準期間を替えた推定。下の2行は参考", align=ALIGN)
+```
+
+閾値と基準期間を替えると、ショックの数は `{python} SP["shock_b12"]["n_events"]`〜`{python} SP["shock_b6"]["n_events"]` 件と大きく変わる。要約値は `{python} f2(SP["shock_b6"]["summary"])`〜`{python} f2(SP["shock_t4"]["summary"])` の範囲にあり、4つとも区間は0を含まない。ショックの数が多い設定（閾値2.5、基準6週）では、要約値がおおむね小さい。弱いショックが混ざると平均の効果が薄まる、という形と合う。
+
+# 結果変数
+
+```{python}
+#| output: asis
+names = ["poisson", "meetings", "chars", "embedding", "y_fulltext_period"]
+rows = [row_of(n) + [SP[n]["unit"]] for n in names]
+table(HEAD + ["単位"], rows, caption="結果変数を替えた推定。最後の行は参考", align=ALIGN + ["l"])
+```
+
+ポアソン擬似最尤と会議の割合では、区間は0を含まなかった。文字数の割合と埋め込みの指標は区間が0を含むが、これは結果変数より期間の違いによるところが大きい。同じ期間（`{python} SP["chars"]["n_events"]` 件のショック）に限ると、Y でも要約値は `{python} f2(SP["y_fulltext_period"]["summary"])`（`{python} ci(SP["y_fulltext_period"])`）で、区間は0を含む。2024年以降のショックだけでは、主仕様の大きさの効果を見分けるには標本が足りない。全期間の主仕様の区間との違いが、期間による効果の違いなのか、標本の小ささなのかは区別できない。文字数の割合では、事前の傾向の検定の p 値も `{python} fp(SP["chars"]["pretrend_p"])` と0.05に近い。
+
+埋め込みの指標は2つの論点で閾値がなく、処置の論点は `{python} SP["embedding"]["n_treated_topics"]` である。文字数の割合と埋め込みの指標を全期間で作ることは、本文が2023年11月より前にないのでできない。
+
+# 記事の選び方、時間の単位、標本、比較対象、推測の方法
+
+```{python}
+#| output: asis
+names = [
+    "first_article",
+    "meeting_weeks",
+    "excl_dissolution",
+    "excl_2020",
+    "excl_routine",
+    "excl_diet_first",
+    "excl_diet_first_peak",
+    "excl_same_field",
+    "crve_t",
+    "twoway_t",
+    "all55",
+]
+table(HEAD, [row_of(n) for n in names], caption="そのほかの1点替え。週の中の前後を最大の日で判定した版は参考", align=ALIGN)
+```
+
+先頭の記事名だけで注目を測ると、ショックは `{python} SP["first_article"]["n_events"]` 件になり、要約値は `{python} f2(SP["first_article"]["summary"])`（`{python} ci(SP["first_article"])`）とほとんど変わらない。ただし事前の傾向の検定が p = `{python} fp4(SP["first_article"]["pretrend_p"])` で、5%をわずかに下回った。規則のとおり、この版では段階Bを満たさないと数える。転送元や関連記事を含めた主仕様のほうが、国会より先に動く記事の影響を受けにくいのか、偶然の範囲なのかは、この推定からは区別できない。
+
+会議のあった週で数えると、要約値は `{python} f2(SP["meeting_weeks"]["summary"])`（`{python} ci(SP["meeting_weeks"])`）と主仕様より大きい。暦の週では、ショックの後1〜4週に会議のない週が入ると、その週の行は落ちる。会議の週で数えると、1〜4週はいつも会議のある4週になる。閉会中のショックの反応が国会の日程で数えれば遅くない、という設計資料5.5節の見方と矛盾しない。
+
+標本を絞った4つの版、同じ分野を比較対象から除いた版、推測の方法を替えた2つの版は、どれも要約値が `{python} f2(SP["excl_routine"]["summary"])`〜`{python} f2(SP["excl_2020"]["summary"])` で、区間は0を含まなかった。3月と8月のショックを除いた版の区間の下端は `{python} f2(SP["excl_routine"]["ci_lo"])` で、主仕様より0に近い。
+
+# 論点を1つずつ抜く
+
+主分析の52論点から1つずつ抜いた52の推定では、要約値は `{python} f2(S["loo_range"][0])`〜`{python} f2(S["loo_range"][1])` の範囲で、すべて区間が0を含まなかった。
+
+```{python}
+#| output: asis
+loo = sorted((r for r in R if r["group"] == "論点を1つ抜く"), key=lambda r: float(r["summary"]))
+table(
+    ["抜いた論点", "要約値", "95%区間", "事前の傾向 p"],
+    [[r["dropped_topic"], f3(r["summary"]), ci(r), fp(r["pretrend_p"])] for r in loo[:3] + loo[-3:]],
+    caption="要約値が最も小さくなる3論点と、最も大きくなる3論点",
+)
+```
+
+# Google Trends による確認
+
+分析計画7節の3つの版を推定した。細部は次のように決めた。
+
+- (a) Trends でショックを定義した版: Trends の主仕様（閾値3、基準8週）のショックを、主分析の52論点で使う。比較対象も Trends のショックで決め、Trends の値が欠測の週はショックのない週として扱った（主仕様で A が欠測の週と同じ扱い）。52論点のうち3論点は Trends のショックが0件で、処置の論点は `{python} SP["trends_a"]["n_treated_topics"]` である。
+- (b) 連動している論点に絞った版: 直前8週からのずれの相関が0.5以上の論点（55論点では42）と、値そのものの相関が0.5以上の論点（55論点では19）の2通り。主分析の52論点との共通部分は `{python} INFO["trends_b_dev_n_topics"]` 論点と `{python} INFO["trends_b_level_n_topics"]` 論点で、処置にも比較対象にもその論点だけを使った。
+- (c) 両方で同じ週にショックが出た週だけを処置とする版: 主仕様のショックのうち、同じ論点・同じ週に Trends のショックもある `{python} SP["trends_c"]["n_events"]` 件。比較対象は主仕様のショックで決めた。
+
+判断の規則（7節）は、主仕様と同じ向きで95%区間が重なれば「一致」、向きが逆なら段階B・Cの主張を取り下げ、同じ向きで区間が重ならず Trends 側が小さければ「減衰」として主張を維持する、である。規則は (a) について書かれているが、(b) と (c) にも同じように当てた。
+
+```{python}
+#| output: asis
+rows = []
+for n in ("trends_a", "trends_b_dev", "trends_b_level", "trends_c"):
+    r, t = SP[n], TR[n]
+    rows.append(
+        [
+            r["label"],
+            r["n_events"],
+            r["n_treated_topics"],
+            f3(r["summary"]),
+            ci(r),
+            fp(r["pretrend_p"]),
+            "同じ" if t["same_direction"] else "逆",
+            "重なる" if t["ci_overlap"] else "重ならない",
+            TRENDS_VERDICT[t["verdict"]],
+        ]
+    )
+table(
+    ["版", "ショック", "処置の論点", "要約値", "95%区間", "事前の傾向 p", "向き", "区間", "7節の判断"],
+    rows,
+    caption=f"Trends の3つの版。主仕様は {f2(M['summary'])}（{ci(M)}）",
+    align=["l", "r", "r", "r", "r", "r", "l", "l", "l"],
+)
+```
+
+4つとも「一致」なので、規則のうえでは段階Bの主張は取り下げない。ただし「一致」は区間が重なるという弱い条件で、(a) と (c) は区間が広く、それ自体では0と区別できない。(a) の要約値 `{python} f2(TR["trends_a"]["summary"])` は主仕様の `{python} f2(M["summary"])` より小さい。Trends は検索の一部からの推計で、Wikipedia と同じ週にショックが出たのは主仕様のショックの14%にとどまる（`reports/trends_shock_counts.md`）。測定誤差による減衰で説明できる大きさだが、そうだと確かめたわけではない。(c) は両方の指標で注目が上がった週だけを使うので、注目の上昇がもっとも確かなショックのはずである。その要約値が `{python} f2(TR["trends_c"]["summary"])` と小さく、事前の傾向の p 値も `{python} fp(SP["trends_c"]["pretrend_p"])` と0.05に近い。この版の結果は、主仕様を支えるとは言いにくい。
+
+連動しない論点を除いても、向きは変わらなかった。ずれの相関で連動する `{python} INFO["trends_b_dev_n_topics"]` 論点に絞ると、要約値は `{python} tr("trends_b_dev")` で、段階Bの条件を満たした。値の相関で連動する `{python} INFO["trends_b_level_n_topics"]` 論点では `{python} tr("trends_b_level")` で、点推定は主仕様より大きいが、区間は0を含む。論点が少ないので区間が広い。連動しない論点を含めるかどうかで、効果の向きと大きさの結論は変わらない。区間が0を含むかどうかは、絞り方によって変わる。
+
+# 偽の論点と偽の時点
+
+設計が論点や週に共通の変動を拾っていれば、本当のショックと関係のない割り当てでも効果が出るはずである。2つの割り当てを、それぞれ種を固定して500回行った。
+
+- 偽の論点: ショックごとに、処置の論点と分野が違い、その窓の21週に主仕様のショックが一度もない論点を一様に1つ引き、その論点を処置とみなした。週は元のままである。
+- 偽の時点: ショックごとに、同じ論点で、窓の21週にその論点のショックがない週を、ショックの週の範囲から一様に1つ引いた。
+- どちらも比較対象は本当のショックで決め、線形の要約値だけを出した。種は (20261112, 1) と (20261112, 2) である。どの回も `{python} PT["n_events_min"]` 件すべてのショックに割り当てができた。
+
+![偽の論点と偽の時点での要約値の分布。赤い線が主仕様。](robustness/placebo.png)
+
+```{python}
+#| output: asis
+rows = []
+for label, d in (("偽の論点", PT), ("偽の時点", PM)):
+    rows.append(
+        [
+            label,
+            d["n"],
+            f2(d["mean"]),
+            f2(d["sd"]),
+            f"{f2(d['q025'])}〜{f2(d['q975'])}",
+            pc(d["share_le_main"]),
+            pc(d["share_ge_main"]),
+            pc(d["share_abs_ge_main"]),
+        ]
+    )
+table(
+    ["割り当て", "回数", "平均", "標準偏差", "2.5〜97.5%点", "主仕様以下の割合", "主仕様以上（片側）", "絶対値が主仕様以上（両側）"],
+    rows,
+    caption=f"偽の要約値の分布と主仕様（{f2(M['summary'])}）の位置",
+)
+```
+
+偽の割り当ての要約値は0のまわりに分布し、主仕様の値以上になった回はなかった。主仕様は分布の上の端の外にある。設計が共通の変動だけで正の効果を作っている、という形は見られない。偽の分布の左の裾は右より長く、−1を下回る回もある。理由は確かめていない。
+
+# できなかった確認
+
+- 時間の単位を日次にする版は推定していない。分析計画の窓と要約値は週で決めてあり、日次の窓と要約値の定義がない。日単位の前後は、週の中で国会が先だったショックを除く版で確かめた。
+- 文字数の割合と埋め込みの指標は、全文のある2023年11月以降しか作れない。全期間での比較はできない。
+- 報道量を統制する版は、設計資料5.4節のとおり今回は作っていない。
+- 確認の掛け合わせ（たとえば閾値を替えたうえで標本を絞る）はしていない。
+
+# 計算
+
+全体の計算は `{python} f"{RT['total'] / 60:.0f}"` 分ほどで、そのうち偽の論点と偽の時点の1,000回が `{python} f"{RT['placebo'] / 60:.0f}"` 分である（`runtime.json`、実行のたびに変わる）。ブートストラップはすべての線形の仕様で9,999回にした。主仕様の要約値と区間は `reports/main/estimates.csv` の値と一致した（要約値の差 `{python} S["main_check"]["abs_diff_summary"]`）。
+
+結果を見たあと、図の色を1つ替えた（記事の選び方の色が Trends の色に近く見分けにくかった）。推定の値は変えていない。
+
+# 出力の表
+
+`reports/robustness/` の表の列は次のとおりである。
+
+- `specs.csv`: 仕様ごとの行。`name`、`group`（分類）、`label`、`unit`（要約値の単位）、`model`（`linear` か `poisson`）、`in_curve`（仕様曲線の割合に入れるか）、`summary`（1〜4週の係数の平均）、`summary_se`、`ci_lo`・`ci_hi`（その仕様の95%区間）、`ci_method`（区間の出し方）、`p_value`、`boot_reps`、`crve_ci_lo`・`crve_ci_hi`（t による区間）、`pretrend_f`・`pretrend_p`、`verdict`（段階Bの規則での判定）、`ci_excludes_zero`、`n_obs`、`n_clusters`、`n_week_clusters`（二方向クラスタのとき）、`n_sample_topics`、`dropped_topic`（論点を抜く仕様）と、`eventstudy.describe_sample` の標本の大きさの列（`n_events`、`n_treated_topics`、`n_control_units` など）。
+- `coefs.csv`: 仕様×h の係数、クラスタ化した標準誤差、t(G−1) による95%区間。
+- `placebo.csv`: `kind`（`topic` か `time`）、`rep`、`n_events`、`summary`。
+- `summary.json`: 設定、主仕様、主分析の出力との突き合わせ、仕様曲線の集計（`curve_all`、`curve_without_loo`、`curve_loo`）、論点を抜いたときの範囲、Trends の判断、偽の分布の位置、各仕様の件数（`info`）。
+- `runtime.json`: 仕様ごとの計算時間（秒）。

@@ -1,0 +1,212 @@
+{
+ "panel": [
+  {
+   "file": "panel_v1.parquet",
+   "rows": 30580,
+   "sha256": "c8bac4f95fd7757e439928af432dd68a0ece12c2149338671cd60c77a6cdb15b"
+  },
+  {
+   "file": "panel_v1_daily.parquet",
+   "rows": 214060,
+   "sha256": "ea72637fc91a13edb5a48c8edf7d4326455731b41235891a22467025938bdc71"
+  },
+  {
+   "file": "panel_v1_shocks.parquet",
+   "rows": 41995,
+   "sha256": "b5adf06578e4a356c6e46571b2063f439c42d7145a7aab262f4985c81e627a49"
+  }
+ ],
+ "settings": {
+  "boot_reps": 9999,
+  "boot_seed": 20261112,
+  "placebo_reps": 500,
+  "placebo_seeds": {
+   "topic": [
+    20261112,
+    1
+   ],
+   "time": [
+    20261112,
+    2
+   ]
+  },
+  "sign_share_target": 0.8,
+  "link_target": 0.5
+ },
+ "main": {
+  "summary": 1.164756752968151,
+  "ci_lo": 0.2173846491512757,
+  "ci_hi": 2.1107618032375894,
+  "pretrend_p": 0.6546572811247693,
+  "verdict": "supported",
+  "n_events": 1116
+ },
+ "main_check": {
+  "main_summary_reports_main": 1.164756752968151,
+  "main_boot_ci_reports_main": [
+   0.2173846491512757,
+   2.1107618032375894
+  ],
+  "abs_diff_summary": 0.0
+ },
+ "curve_all": {
+  "n_specs": 74,
+  "n_estimated": 74,
+  "n_not_estimated": 0,
+  "n_same_sign": 74,
+  "share_same_sign": 1.0,
+  "n_ci_excludes_zero": 69,
+  "share_ci_excludes_zero": 0.9324324324324325,
+  "depends_on_spec": false,
+  "main_verdict": "supported",
+  "changed": [
+   "chars",
+   "embedding",
+   "first_article",
+   "trends_a",
+   "trends_c",
+   "trends_b_level"
+  ]
+ },
+ "curve_without_loo": {
+  "n_specs": 22,
+  "n_estimated": 22,
+  "n_not_estimated": 0,
+  "n_same_sign": 22,
+  "share_same_sign": 1.0,
+  "n_ci_excludes_zero": 17,
+  "share_ci_excludes_zero": 0.7727272727272727,
+  "depends_on_spec": false,
+  "main_verdict": "supported",
+  "changed": [
+   "chars",
+   "embedding",
+   "first_article",
+   "trends_a",
+   "trends_c",
+   "trends_b_level"
+  ]
+ },
+ "curve_loo": {
+  "n_specs": 52,
+  "n_estimated": 52,
+  "n_not_estimated": 0,
+  "n_same_sign": 52,
+  "share_same_sign": 1.0,
+  "n_ci_excludes_zero": 52,
+  "share_ci_excludes_zero": 1.0,
+  "depends_on_spec": false,
+  "main_verdict": "supported",
+  "changed": []
+ },
+ "loo_range": [
+  0.8935906703979819,
+  1.3136015105400198
+ ],
+ "trends": {
+  "trends_a": {
+   "verdict": "consistent",
+   "same_direction": true,
+   "ci_overlap": true,
+   "summary": 0.7499922857060175,
+   "ci": [
+    -0.5378376067225771,
+    2.172660380710492
+   ],
+   "label": "(a) Trends でショックを定義",
+   "n_events": 751
+  },
+  "trends_c": {
+   "verdict": "consistent",
+   "same_direction": true,
+   "ci_overlap": true,
+   "summary": 0.2763675462552896,
+   "ci": [
+    -1.2154342213815705,
+    1.7557019667172848
+   ],
+   "label": "(c) 両方で同じ週にショック",
+   "n_events": 161
+  },
+  "trends_b_dev": {
+   "verdict": "consistent",
+   "same_direction": true,
+   "ci_overlap": true,
+   "summary": 1.5422390190514919,
+   "ci": [
+    0.411152616270291,
+    2.6880823526554036
+   ],
+   "label": "(b) 連動する論点（ずれの相関） 40論点",
+   "n_events": 872
+  },
+  "trends_b_level": {
+   "verdict": "consistent",
+   "same_direction": true,
+   "ci_overlap": true,
+   "summary": 1.8615750490376108,
+   "ci": [
+    -0.10170849316824444,
+    4.303741846811689
+   ],
+   "label": "(b) 連動する論点（値の相関） 18論点",
+   "n_events": 403
+  }
+ },
+ "placebo": {
+  "topic": {
+   "n": 500,
+   "main": 1.164756752968151,
+   "mean": -0.02201435764084128,
+   "sd": 0.5178217556314907,
+   "q025": -1.239563703044938,
+   "q50": 0.05083767347763222,
+   "q975": 0.7732467004174509,
+   "share_le_main": 1.0,
+   "share_ge_main": 0.0,
+   "share_abs_ge_main": 0.032,
+   "n_events_min": 1116,
+   "n_events_max": 1116
+  },
+  "time": {
+   "n": 500,
+   "main": 1.164756752968151,
+   "mean": -0.05317429499015894,
+   "sd": 0.47751993554574673,
+   "q025": -1.1658472716944412,
+   "q50": 0.013884245474452425,
+   "q975": 0.7160518343630247,
+   "share_le_main": 1.0,
+   "share_ge_main": 0.0,
+   "share_abs_ge_main": 0.026,
+   "n_events_min": 1116,
+   "n_events_max": 1116
+  }
+ },
+ "info": {
+  "not_run": [],
+  "fulltext_first_week": "2023-11-06",
+  "n_events_fulltext": 278,
+  "meeting_weeks": {
+   "n_meeting_weeks": 395,
+   "n_events": 1104,
+   "n_dropped_outside": 12,
+   "n_merged": 0
+  },
+  "trends_b_dev_n_topics": 40,
+  "trends_b_level_n_topics": 18,
+  "embedding": {
+   "topics_without_threshold": [
+    "road_rage",
+    "whaling"
+   ],
+   "n_above_not_in_speeches": 0
+  },
+  "first_article": {
+   "n_topics_single_article": 9,
+   "full_articles_mismatch_cells": 0,
+   "n_shocks_first_article": 1152
+  }
+ },
+ "n_specs_run": 79
+}
