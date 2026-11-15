@@ -305,7 +305,7 @@
   status: approved
 
 - id: fraud
-  name: 特殊詐欺
+  name: 特殊詐欺と闇バイト
   field: "法・犯罪"
   diet_keywords: [特殊詐欺, 振り込め詐欺, オレオレ詐欺, 闇バイト]
   diet_exclude: []
