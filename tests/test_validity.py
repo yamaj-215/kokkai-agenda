@@ -410,6 +410,32 @@ def test_trends_recheck(tmp_path):
     assert v.trends_recheck(orig, tmp_path / "none") == []
 
 
+def test_trends_recheck_skips_logs_and_flags_window_mismatch(tmp_path):
+    orig = tmp_path / "orig"
+    re_ = tmp_path / "recheck"
+    orig.mkdir()
+    re_.mkdir()
+    body = "週,x: (日本)\n2024-01-07,10\n2024-01-14,20\n"
+    (orig / "t1_2024-01-01_2026-11-12.csv").write_text(body, encoding="utf-8")
+    (orig / "t1_2016-01-01_2020-12-31.csv").write_text(body, encoding="utf-8")
+    (re_ / "t1_2024-01-01_2026-11-15.csv").write_text(body, encoding="utf-8")
+    (re_ / "t1_2016-01-01_2020-12-31.csv").write_text(body, encoding="utf-8")
+    (re_ / "export_log.csv").write_text("topic_id,file\nt1,x.csv\n", encoding="utf-8")
+    (re_ / "windows.json").write_text("{}", encoding="utf-8")
+    rows = v.trends_recheck(orig, re_)
+    assert [r["file"] for r in rows] == [
+        "t1_2016-01-01_2020-12-31.csv",
+        "t1_2024-01-01_2026-11-15.csv",
+    ]
+    assert rows[0]["status"] == "ok" and rows[0]["corr"] == pytest.approx(1.0)
+    assert rows[1] == {
+        "file": "t1_2024-01-01_2026-11-15.csv",
+        "status": "window_mismatch",
+        "original": "t1_2024-01-01_2026-11-12.csv",
+    }
+    assert "corr" not in rows[1]
+
+
 def test_shock_trigger_summary(tmp_path):
     p = tmp_path / "t.csv"
     p.write_text(

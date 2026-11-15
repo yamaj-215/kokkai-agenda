@@ -139,6 +139,29 @@ def load_windows(out_dir: Path, today: date) -> list[Window]:
     return windows
 
 
+def copy_windows(src_dir: Path, out_dir: Path) -> None:
+    """src_dir の windows.json を out_dir に写す。取り直しで期間をそろえるため。
+
+    out_dir にすでに windows.json があって中身が違うときは、上書きせずに止める。
+    同じ中身なら何もしない。
+    """
+    src = Path(src_dir) / WINDOWS_NAME
+    if not src.is_file():
+        raise SystemExit(f"期間の区切りがない: {src}")
+    text = src.read_text(encoding="utf-8")
+    dst = Path(out_dir) / WINDOWS_NAME
+    if dst.is_file():
+        if json.loads(dst.read_text(encoding="utf-8")) == json.loads(text):
+            return
+        raise SystemExit(
+            f"{dst} はすでにあり、{src} と中身が違う。期間がずれた書き出しを"
+            "混ぜないよう、上書きせずに止める。違う期間で書き出したファイルが"
+            "あれば、それを別の場所に移してから windows.json を消して再実行する。"
+        )
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    dst.write_text(text, encoding="utf-8")
+
+
 def build_url(term: str, window: Window) -> str:
     """Trends の「調べる」ページの URL。カテゴリと検索の種類は既定のまま。"""
     span = f"{window.start.isoformat()} {window.end.isoformat()}"
@@ -370,7 +393,16 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--validation-only",
         action="store_true",
-        help="検証用の10論点だけ。別の日の取り直しでは --out-dir も替える",
+        help=(
+            "検証用の10論点だけ。別の日の取り直しでは --out-dir を替え、"
+            "--windows-from に元の書き出しのフォルダを渡して期間をそろえる"
+        ),
+    )
+    p.add_argument(
+        "--windows-from",
+        type=Path,
+        default=None,
+        help="このフォルダの windows.json を出力先に写して、同じ期間で書き出す",
     )
     p.add_argument("--status", action="store_true", help="進み具合だけを表示する")
     return p
@@ -382,6 +414,8 @@ def main(argv: list[str] | None = None) -> int:
             stream.reconfigure(encoding="utf-8")
     args = build_parser().parse_args(argv)
     terms = load_terms(args.topics, args.validation_only)
+    if args.windows_from is not None:
+        copy_windows(args.windows_from, args.out_dir)
     windows = load_windows(args.out_dir, date.today())
     log = read_log(args.out_dir)
     all_jobs = list(jobs(terms, windows))

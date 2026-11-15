@@ -944,16 +944,38 @@ def read_trends_raw(
     return dict(out)
 
 
+EXPORT_NAME = re.compile(
+    r"^(?P<topic>[a-z0-9_]+)_(?P<start>\d{4}-\d{2}-\d{2})_(?P<end>\d{4}-\d{2}-\d{2})\.csv$"
+)
+
+
 def trends_recheck(trends_dir: Path, recheck_dir: Path) -> list[dict[str, Any]]:
     """取り直した書き出しを、同じ名前の元の書き出しと週ごとに比べる。
 
-    取り直しは元と同じ名前（{論点}_{開始}_{終了}.csv）で recheck_dir に置く。
+    対象は書き出しの CSV（{論点}_{開始}_{終了}.csv）だけで、export_log.csv などは
+    数えない。元に同じ名前がなく、同じ論点・同じ開始日で終わりの日だけが違う元の
+    ファイルがあれば window_mismatch とし、比較の値は出さない（期間が違う書き出しは
+    同じ条件ではない）。どちらもなければ no_original。
     """
     rows = []
+    trends_dir = Path(trends_dir)
     for path in sorted(Path(recheck_dir).glob("*.csv")):
-        orig = Path(trends_dir) / path.name
+        m = EXPORT_NAME.match(path.name)
+        if m is None:
+            continue
+        orig = trends_dir / path.name
         if not orig.is_file():
-            rows.append({"file": path.name, "status": "no_original"})
+            alt = sorted(
+                p.name
+                for p in trends_dir.glob(f"{m['topic']}_{m['start']}_*.csv")
+                if (a := EXPORT_NAME.match(p.name)) and a["topic"] == m["topic"]
+            )
+            if alt:
+                rows.append(
+                    {"file": path.name, "status": "window_mismatch", "original": alt[0]}
+                )
+            else:
+                rows.append({"file": path.name, "status": "no_original"})
             continue
         a = tc.read_series(orig)
         b = tc.read_series(path)
@@ -1244,7 +1266,21 @@ def run(
     rc = trends_recheck(trends_dir, recheck_dir) if recheck_dir.is_dir() else []
     if rc:
         write_csv(rc, out_dir / "trends_recheck.csv")
-        summary["trends_recheck"] = {"status": "done", "n_files": len(rc)}
+        ok = [r for r in rc if r["status"] == "ok"]
+        summary["trends_recheck"] = {
+            "status": "done",
+            "n_files": len(rc),
+            "n_compared": len(ok),
+            "n_window_mismatch": sum(r["status"] == "window_mismatch" for r in rc),
+            "n_no_original": sum(r["status"] == "no_original" for r in rc),
+            "corr": quantiles([r["corr"] for r in ok if r["corr"] is not None]),
+            "mean_abs_diff": quantiles(
+                [r["mean_abs_diff"] for r in ok if r["mean_abs_diff"] is not None]
+            ),
+            "rel_abs_diff": quantiles(
+                [r["rel_abs_diff"] for r in ok if r["rel_abs_diff"] is not None]
+            ),
+        }
     else:
         summary["trends_recheck"] = {"status": "no_files"}
 

@@ -686,12 +686,89 @@ table(
 
 ## Trends の再取得のぶれ
 
-検証用の10論点について、Trends を別の日に書き出し直し、推計によるぶれの大きさを確かめる計画である（`docs/design.md` 2.3節）。取り直しはまだ行っていないので、まだ結果はない。取り直したファイルを、元と同じ名前（`{論点}_{開始}_{終了}.csv`）で `data/external/trends_recheck/` に置けば、`python -m kokkai_agenda.validity` が週ごとに元の書き出しと比べ、相関、差の絶対値の平均、差の合計の元の合計に対する比を `trends_recheck.csv` に書く。
+Trends の値は検索の一部から推計されるので、同じ条件で書き出し直しても少し変わる（`docs/design.md` 2.3節）。検証用の10論点について、元の書き出し（2026-11-12）とは別の日（2026-11-15）に3つの期間を書き出し直し、`data/external/trends_recheck/` に置いた。
+
+計算の定義は次のとおりである。取り直したファイルと、元の書き出しの同じ名前（`{論点}_{開始}_{終了}.csv`）のファイルを、両方にある週で比べる。値はつなぎ合わせる前の、書き出したままの指数で、「<1」は0.5とする。出すのは、ピアソンの相関、差の絶対値の平均（指数の単位）、差の絶対値の合計を元の書き出しの値の合計で割った比、値が同じだった週の数である。期間の終わりが元と違う書き出しは、期間内の最大が100になる基準が違い、同じ条件の取り直しではないので比べない。
 
 ```{python}
 #| output: asis
-print(f"取り直しのファイル: {S['trends_recheck'].get('n_files', 0)} 件。")
+RC = S["trends_recheck"]
+RR = read("trends_recheck.csv")
+OK = [r for r in RR if r["status"] == "ok"]
+if RC["status"] != "done":
+    print("取り直しのファイルはまだない。")
+else:
+    print(
+        f"取り直しの書き出し {RC['n_files']} 件のうち、比べられたのは "
+        f"{RC['n_compared']} 件である。"
+    )
+    if RC["n_window_mismatch"]:
+        print(
+            f"残る {RC['n_window_mismatch']} 件は3つめの期間で、取り直しのときに期間の"
+            "区切りを作り直したため、期間の終わりが元の書き出しと違った"
+            "（元は2026-11-12、取り直しは2026-11-15）。この分は比べていない。"
+            "元と同じ期間で3つめの期間を書き出し直せば、同じコマンドで比べられる。"
+        )
+    if RC["n_no_original"]:
+        print(f"元の書き出しに当たるファイルがないものが {RC['n_no_original']} 件ある。")
+    print()
+    if OK:
+        c, m, rel = RC["corr"], RC["mean_abs_diff"], RC["rel_abs_diff"]
+        print(
+            f"比べられた {RC['n_compared']} 件では、相関が最小 {f3(c['min'])}、"
+            f"中央 {f3(c['median'])}、最大 {f3(c['max'])}、差の絶対値の平均が"
+            f"最小 {f2(m['min'])}、中央 {f2(m['median'])}、最大 {f2(m['max'])}"
+            f"（指数の単位）、差の合計の比が中央 {f2(rel['median'])}、"
+            f"最大 {f2(rel['max'])} だった。"
+        )
+        print()
+        table(
+            ["ファイル", "週", "相関", "差の絶対値の平均", "差の合計の比", "値が同じ週"],
+            [
+                [
+                    r["file"],
+                    r["n_weeks"],
+                    f3(r["corr"]),
+                    f2(r["mean_abs_diff"]),
+                    f2(r["rel_abs_diff"]),
+                    r["n_exact"],
+                ]
+                for r in sorted(OK, key=lambda r: num(r["corr"]))
+            ],
+            "表19 Trends の取り直しと元の書き出しの比較（相関の小さい順）",
+        )
 ```
+
+```{python}
+WORST = min(OK, key=lambda r: num(r["corr"])) if OK else None
+WREL = max(OK, key=lambda r: num(r["rel_abs_diff"])) if OK else None
+WMAD = max(OK, key=lambda r: num(r["mean_abs_diff"])) if OK else None
+
+
+def worst_text():
+    if not OK:
+        return ""
+    if WORST is WMAD:
+        head = (
+            f"相関がいちばん低く、差の絶対値の平均がいちばん大きかったのは "
+            f"{WORST['file']}（相関 {f3(WORST['corr'])}、差の平均 "
+            f"{f2(WORST['mean_abs_diff'])}）である。"
+        )
+    else:
+        head = (
+            f"相関がいちばん低かったのは {WORST['file']}（{f3(WORST['corr'])}）、"
+            f"差の絶対値の平均がいちばん大きかったのは {WMAD['file']}"
+            f"（{f2(WMAD['mean_abs_diff'])}）である。"
+        )
+    return head + (
+        f"差の合計の比がいちばん大きかったのは {WREL['file']}"
+        f"（{f2(WREL['rel_abs_diff'])}）である。"
+    )
+```
+
+`{python} worst_text()`
+
+この比較は、つなぎ合わせる前の各期間の値どうしである。つなぎ合わせの倍率や、相関の判定（G のずれの相関）が取り直しでどれだけ動くかは、まだ確かめていない。比べたのは検証用の10論点だけで、ほかの45論点のぶれは見ていない。
 
 # 再現の手順と、確かめていないこと
 
@@ -707,7 +784,8 @@ quarto render reports/validity.qmd
 - Wikipedia と Trends が連動しない論点で、なぜ連動しないのか（検索語と記事名の範囲の違い、0の週の多さ、指標の誤りのどれによるか）。
 - 注目 A が10年で大きく下がる理由。A は日本語版全体に対する割合なので、Wikipedia 全体の減少では説明できない。
 - 連動の判定の定義は、値そのものの相関の結果を見たあとで、ずれの相関に直した（分析計画11節）。直した定義も結果を見たあとで決めたものである。
-- ラベルの安定性（2回目の50件）と、Trends の再取得のぶれ。どちらもまだ行っていない。
+- ラベルの安定性（2回目の50件）。まだ行っていない。
+- Trends の取り直しの、3つめの期間（期間の終わりが元と違い、比べていない）と、取り直しがつなぎ合わせと連動の判定に与える影響。
 - 自動アクセスの比率の変化。データがない。
 - 人による2組目の判定。2組目は言語モデルの判定で、人どうしの一致はわからない。
 - 再現率の信頼区間。層Cの重みが大きく、層Cに正例がないので、意味のある区間を出せていない。
