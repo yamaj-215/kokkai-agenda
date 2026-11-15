@@ -492,6 +492,30 @@ Trends の週は日曜に始まる。このプロジェクトの週は月曜に�
 
 `trends_chain_report.json` に、件数の集計と、使った閾値（20、3）を書く。2026-11-12の書き出しで実行した結果は `reports/trends_chain.md` にある。同じ入力から2回作り、4つのファイルのハッシュが一致することを確かめた。テストでも同じ入力から同じバイト列ができることを確かめている。
 
+### `trends_shocks.parquet`
+
+Trends の週次系列から検出した注目ショック。`python -m kokkai_agenda.trends_shocks --data-dir <データのフォルダ> --out-dir <出力先>` で作る。`config/shocks.yaml` の閾値（3通り）と基準期間（3通り）の9設定を検出する。`log_offset` と条件4の週数は Trends に関係しないので、組み合わせに入れない。行は設定（`grid` の順）、`topic_id`、`week` の順に並べる。件数の報告は `reports/trends_shock_counts.md` にある。
+
+| 列 | 型 | 意味 |
+|---|---|---|
+| `spec` | string | 設定の名前。`t{閾値}_b{基準期間}`。主仕様は `t3_b8` |
+| `topic_id` | string | 論点のID |
+| `week` | date | ショックの週の月曜 |
+| `z` | float64 | 頑健な z = (G − 中央値) ÷ (1.4826 × 中央絶対偏差) |
+| `g` | float64 | その週の G |
+| `baseline_median` | float64 | 直前の基準期間の G の中央値 |
+| `baseline_mad` | float64 | 直前の基準期間の G の中央絶対偏差（1.4826 を掛ける前） |
+| `threshold` | float64 | 閾値 |
+| `baseline_weeks` | int32 | 基準期間の週数 |
+| `is_main` | bool | 主仕様なら true |
+| `in_period` | bool | 週が分析期間に入っていれば true。G は分析期間の週だけで作るので、すべて true |
+
+系列は G = log(100 × x ÷ max(x) + 1) である。x はつなぎ合わせた週次の指数、max は分析期間（2016-01-04の週〜2026-08-24の週）で値のある週の最大で、論点ごとに出す。値のある週がすべて0の論点は G を定義せず、検出しない。欠測の週は0で埋めない。
+
+ショックの条件は `attention_shocks.parquet` の条件1〜3と同じで、A の代わりに G を使う。検出は `attention.detect_shocks` をそのまま使う。条件4（記事名が加わった週）は当てはめない。基準には分析期間の中の G だけを使うので、期間の最初の基準期間の週は検出しない。中央絶対偏差が0の週は z を定義せず、ショックとしない。
+
+同時に `trends_shocks_report.json` を書く。仕様ごとの件数、主仕様の論点ごと・年ごとの件数、論点ごとの週の内訳（基準がない週、G が欠測の週、中央絶対偏差が0で z を定義しない週、z が定義できる週）、Wikipedia の主仕様のショックとの重なりの件数が入る。Wikipedia 側の表は重なりの確認だけに読む。
+
 ## 埋め込みの表
 
 全文のある期間（2023-11-01から2026-10-31）の、全文に含まれ `excluded` が false の発言を、文埋め込みのモデルでベクトルにする。発言を断片に分けて断片ごとに埋め込み、論点との類似度を発言ごとにまとめる。モデルの選び方、断片の分け方、論点の表し方、閾値の決め方は `docs/embedding.md` に、設定は `config/embedding.yaml` にある。コマンドは `python -m kokkai_agenda.embedding` の `embed`（埋め込み）と `similarity`（類似度と閾値）で、出力は `data/interim/embeddings/` に書く。どれも Git の管理外である。
