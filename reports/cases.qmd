@@ -1,0 +1,162 @@
+---
+title: "合成コントロールによる事例2件"
+lang: ja
+format:
+  html:
+    toc: true
+    embed-resources: true
+execute:
+  echo: false
+  warning: false
+jupyter: python3
+---
+
+```{python}
+#| label: setup
+import csv
+import json
+from pathlib import Path
+
+OUT = Path("cases")
+S = json.loads((OUT / "summary.json").read_text(encoding="utf-8"))
+C1, C2 = S["cases"]
+
+
+def read(name):
+    with (OUT / name).open(encoding="utf-8", newline="") as f:
+        return list(csv.DictReader(f))
+
+
+def f2(x):
+    return "—" if x in (None, "") else f"{float(x):.2f}"
+
+
+def table(header, rows, caption=None, align=None):
+    align = align or ["l"] + ["r"] * (len(header) - 1)
+    sep = ["---:" if a == "r" else ":---" for a in align]
+    lines = ["| " + " | ".join(header) + " |", "| " + " | ".join(sep) + " |"]
+    lines += ["| " + " | ".join(str(c) for c in r) + " |" for r in rows]
+    if caption:
+        lines += ["", ": " + caption]
+    print("\n".join(lines) + "\n")
+
+
+def rank(c):
+    return f"{c['rank_ratio']}位（{c['n_placebos'] + 1}件中、p = {c['p_ratio']:.2f}）"
+```
+
+2件とも、合成コントロールで見た国会での言及の増加は、プラセボの分布の中で目立たなかった。核軍縮と核兵器禁止条約（2016-10-24の週）では、ショック後1〜4週の実績と合成の差の平均は発言1,000件あたり `{python} f2(C1["gap_1_4"])` 件で、ショック後とショック前の誤差の比は `{python} rank(C1)` だった。北朝鮮による拉致問題（2017-02-13の週）では、差は `{python} f2(C2["gap_1_4"])` 件で、比の順位は `{python} rank(C2)` だった。後者では、ショック後の実績は合成とほぼ重なる。
+
+これは1件ずつの分析で、平均の効果は出せない。主分析の平均効果の根拠にはしない。プラセボの数が `{python} C1["n_placebos"]` と `{python} C2["n_placebos"]` なので、p 値の刻みは `{python} f"{1 / (C1['n_placebos'] + 1):.3f}"` と `{python} f"{1 / (C2['n_placebos'] + 1):.3f}"` と粗い。どちらの事例も、出来事そのもの（国連での決議の採択、暗殺事件）と、それに伴う注目の高まりを分けることはできない。差が見えても、それは出来事・報道・注目をまとめた反応である。
+
+数字はすべて `python -m kokkai_agenda.cases` の出力（`reports/cases/`）から読んでいる。入力は固定パネル `data/frozen/panel_v1.parquet`（2026-11-15に作った版）で、出来事の記述は `annotation/shock_triggers.csv` から取った。位置づけは `docs/design.md` 5.6節による。
+
+# 事例の選び方
+
+候補は、きっかけを分類した上位30件のうち、政治の外がきっかけで、主分析の52論点に入り、ショックの週の月曜が会期中で、ショックの週が2016-02-29〜2026-06-01に入るものである。これを z の大きい順に並べ、上から2件を選んだ。同じ論点の2件目は飛ばす。ショック前の当てはまりが悪い候補は、次の候補に替える。
+
+条件を満たした候補は `{python} S["n_candidates_eligible"]` 件だった。候補の一覧（`candidates.csv`）は、国会側の Y を読まずに作り、推定の前にコミットした。
+
+```{python}
+#| output: asis
+sel = {r["order"]: r for r in read("selection.csv")}
+status = {
+    "selected": "選んだ",
+    "replaced_bad_fit": "当てはまりが悪く替えた",
+    "skipped_same_topic": "同じ論点なので飛ばした",
+    "not_reached": "2件選んだあと",
+}
+rows = []
+for r in read("candidates.csv"):
+    if r["eligible"] != "true":
+        continue
+    s = sel.get(r["order"], {})
+    rows.append(
+        [
+            r["order"],
+            r["topic_name"],
+            r["week_start"],
+            f"{float(r['z']):.1f}",
+            r["trigger_category"],
+            r["event"],
+            status.get(s.get("status"), ""),
+        ]
+    )
+table(
+    ["順", "論点", "ショックの週", "z", "きっかけ", "出来事", "扱い"],
+    rows,
+    caption="候補と扱い",
+    align=["r", "l", "l", "r", "l", "l", "l"],
+)
+```
+
+当てはまりの基準で替えた候補はなかった。上の2件が、どちらも基準を満たした。
+
+# 推定の設定
+
+結果は Y（発言1,000件あたり）で、会議のない週は欠測のまま使わない。重みは、ショックの週より前の会議のあった40週の Y に当てて決めた。分析期間の初め（2016-01-04の週）より前は使わないので、2016年の事例ではショック前の会議のあった週が `{python} C1["n_pre_weeks"]` 週しかなく、その全部を使った。ドナーは、主分析の52論点のうち、ショックの週の −8〜+12週に一度も主仕様のショックがない論点で、主分析の比較対象と同じ条件である。重みは非負で和が1、予測変数はショック前の各週の Y だけで、切片は置かない。
+
+当てはまりが悪いとする基準は、ショック前の期間の予測誤差の二乗平均平方根（pre RMSPE）が、その論点のショック前の Y の標準偏差を超えることである。この標準偏差は、ショック前の平均をそのまま延ばした予測の誤差と同じ値になる。中断時系列の単純な予測には、この平均を使った。
+
+プラセボ検定では、ドナーを1つずつ処置とみなし、残りのドナーから同じ手順で合成を作った。統計量は、ショック後1〜12週の RMSPE をショック前の RMSPE で割った比である。順位は、本当の事例以上の値の数で数えた。細部はすべて実データで回す前に決め、`src/kokkai_agenda/cases.py` の冒頭に書いてコミットした。
+
+# 事例1 核軍縮と核兵器禁止条約（2016-10-24の週）
+
+核兵器を禁止する条約の交渉を始める決議案が、国連で採択された週である。
+
+![実績、合成、ショック前の平均（左）と、実績と合成の差、プラセボの差（右）。網かけは1〜4週。](cases/case1.png)
+
+ショック前の当てはまりは、pre RMSPE `{python} f2(C1["pre_rmspe"])`、Y の標準偏差 `{python} f2(C1["pre_sd"])` だった。ショック後1〜4週の会議のあった `{python} C1["n_gap_weeks"]` 週で、実績の平均は `{python} f2(C1["actual_1_4"])`、合成は `{python} f2(C1["synthetic_1_4"])`、差は `{python} f2(C1["gap_1_4"])` である。差の大部分は+1週の1週による。2〜4週の実績は0〜2ほどで、合成は0に近い。
+
+ショック前の平均（`{python} f2(C1["its_pred"])`）と比べると、1〜4週の差は `{python} f2(C1["its_gap_1_4"])` で、合成との差より小さい。合成はショック後に0近くまで下がるので、合成との差のほうが大きく出る。どちらで見ても、増えたのは+1週だけである。
+
+比の順位は `{python} rank(C1)` で、増えたとは言えない。ショック前の期間には −6週に大きな山があり、合成もそれをある程度なぞっている。
+
+# 事例2 北朝鮮による拉致問題（2017-02-13の週）
+
+マレーシアで金正男氏が殺害された週である。
+
+![実績、合成、ショック前の平均（左）と、実績と合成の差、プラセボの差（右）。網かけは1〜4週。](cases/case2.png)
+
+ショック前の当てはまりは、pre RMSPE `{python} f2(C2["pre_rmspe"])`、Y の標準偏差 `{python} f2(C2["pre_sd"])` で、基準はかろうじて満たした。拉致問題の Y は、ふだんは低く、ときどき大きな山がある。合成は山の高さを追えていない。
+
+ショック後1〜4週の実績の平均は `{python} f2(C2["actual_1_4"])`、合成は `{python} f2(C2["synthetic_1_4"])`、差は `{python} f2(C2["gap_1_4"])` だった。ショック前の平均（`{python} f2(C2["its_pred"])`）と比べると差は `{python} f2(C2["its_gap_1_4"])` で、ショック後の言及はむしろ平均より少ない。ショック前の平均は山を含むので、ふだんの水準より高い。
+
+比の順位は `{python} rank(C2)` で、ショック後の誤差はプラセボの大半より小さい。この事例では、注目のショックのあと国会での言及が増えたようすは見えない。
+
+# ドナーの重み
+
+```{python}
+#| output: asis
+rows = []
+for r in read("weights.csv"):
+    if float(r["weight"]) >= 0.01:
+        rows.append([r["case"], r["donor_name"], f"{float(r['weight']):.3f}"])
+table(
+    ["事例", "ドナー", "重み"],
+    rows,
+    caption="重みが0.01以上のドナー。全ドナーの重みは weights.csv にある",
+    align=["r", "l", "r"],
+)
+```
+
+どちらの事例でも、重みの大部分は内容の近くない論点に乗った。事例1では反撃能力（敵基地攻撃能力）、事例2では豪雨と水害、人工知能である。重みはショック前の Y の形だけで決まり、言及がほぼない週が続く系列どうし、山のある系列どうしが組み合わさる。合成は、論点の中身を似せたものではない。ドナーの数（`{python} C1["n_donors"]`、`{python} C2["n_donors"]`）がショック前の週の数に近いので、重みは1つに決まらない可能性もある。
+
+# 確かめていないこと、気づいた問題
+
+- プラセボのうち、新型コロナウイルス感染症とあおり運転は、ショック前の期間の Y がほぼすべて0である。この2つでは pre RMSPE も post RMSPE も 1e-6 以下で、比は計算の誤差どうしの比になっている。決めた手順のまま順位に入れた。この2つを除くと、事例1は19件中4位、事例2は25件中24位で、読み方は変わらない。
+- 事例1のプラセボのうち消費税の1件は、最適化が収束の判定を満たさなかった。消費税の Y はどのドナーよりも高く、当てはまりは悪い（pre RMSPE 36.3）。比は本当の事例より小さいので、順位には影響しない。
+- 重みは、2件とも会議のない週を飛ばした系列に当てている。閉会をはさむ週の並びは、暦の上では離れている。
+- 1件ずつの分析なので、ほかの政治の外のショックに同じ形があるかはわからない。
+
+# 出力の表
+
+`reports/cases/` の表の列は次のとおりである。
+
+- `candidates.csv`: 上位30件のショック。`order`（候補の中の順）、`trigger_rank`、論点、週、z、きっかけ、出来事、候補の条件ごとの値（`outside_politics`、`main_analysis`、`in_session`、`in_period`）、`eligible`、`excluded_reason`。Y は読まずに作る。
+- `selection.csv`: 候補ごとの扱い（`status`）、ドナーの数、ショック前の週の数と始まり、`pre_rmspe`、`pre_sd`、`bad_fit`、`case`。
+- `series.csv`: 事例×週。経過週 `h`、重みの決定に使った週か（`in_pre_fit`）、実績、合成、差、単純な予測とその差。会議のない週は空欄。
+- `weights.csv`: 事例×ドナーの重み。
+- `placebo.csv`: 事例×単位（本当の事例とプラセボ）。pre・post の RMSPE、比、1〜4週の差、その差 ÷ pre RMSPE、最適化の収束。
+- `summary.json`: 設定、候補の件数、替えた候補、事例ごとの値（当てはまり、1〜4週の差、単純な予測との差、順位と p 値、重み0.01以上のドナー）。
+- `case1.png`、`case2.png`: 事例ごとの図。
