@@ -1,0 +1,360 @@
+---
+title: "主分析 注目ショックのあと国会での言及は増えるか"
+lang: ja
+format:
+  html:
+    toc: true
+    embed-resources: true
+execute:
+  echo: false
+  warning: false
+jupyter: python3
+---
+
+```{python}
+#| label: setup
+import csv
+import json
+from pathlib import Path
+
+OUT = Path("main")
+S = json.loads((OUT / "summary.json").read_text(encoding="utf-8"))
+RT = json.loads((OUT / "runtime.json").read_text(encoding="utf-8"))
+
+
+def read(name):
+    with (OUT / name).open(encoding="utf-8", newline="") as f:
+        return list(csv.DictReader(f))
+
+
+def num(x):
+    return None if x in (None, "") else float(x)
+
+
+def f2(x):
+    x = num(x) if isinstance(x, str) else x
+    return "—" if x is None else f"{x:.2f}"
+
+
+def f3(x):
+    x = num(x) if isinstance(x, str) else x
+    return "—" if x is None else f"{x:.3f}"
+
+
+def fp(x):
+    x = num(x) if isinstance(x, str) else x
+    if x is None:
+        return "—"
+    return f"{x:.3f}" if x >= 0.001 else f"{x:.1e}"
+
+
+def table(header, rows, caption=None, align=None):
+    align = align or ["l"] + ["r"] * (len(header) - 1)
+    sep = ["---:" if a == "r" else ":---" for a in align]
+    lines = ["| " + " | ".join(header) + " |", "| " + " | ".join(sep) + " |"]
+    lines += ["| " + " | ".join(str(c) for c in r) + " |" for r in rows]
+    if caption:
+        lines += ["", ": " + caption]
+    print("\n".join(lines) + "\n")
+
+
+E = read("estimates.csv")
+
+
+def est(name, model="linear"):
+    return next(r for r in E if r["estimation"] == name and r["model"] == model)
+
+
+def ci(r, kind="boot"):
+    return f"{f2(r[kind + '_ci_lo'])}〜{f2(r[kind + '_ci_hi'])}"
+
+
+def pct(log_ratio):
+    import math
+
+    return f"{100 * (math.exp(float(log_ratio)) - 1):.0f}%"
+
+
+ML, MP = est("main52"), est("main52", "poisson")
+SB, SC = S["stage_b"], S["stage_c"]
+CL, CP = est("outside_politics"), est("outside_politics", "poisson")
+IN, OUTS = est("in_session"), est("out_of_session")
+R4 = est("rq4_diet_to_attention")
+A55 = est("all55")
+X1, X2 = est("excl_diet_first"), est("excl_diet_first_peak")
+WW, Q4 = S["within_week"], S["rq4"]
+rel = float(ML["summary"]) / float(ML["treated_mean_at_ref"])
+
+
+def verdict_b():
+    v = SB["verdict"]
+    if v == "supported":
+        return "段階Bの条件を満たした。注目ショックのあと、国会での言及は増えた。"
+    if v == "pretrend_rejected":
+        return (
+            "事前の傾向の検定が棄却された。国会が先に動いていた可能性があるので、"
+            "段階Bは主張しない。"
+        )
+    if v == "not_confirmed":
+        return (
+            "ブートストラップの区間が0を含んだ。効果は確認できなかった。"
+            f"1〜4週の平均で {f2(SB['ruled_out_above'])} を超える増加と、"
+            f"{f2(SB['ruled_out_below'])} を下回る減少は、5%で否定できる。"
+        )
+    return "区間は0を含まず、要約値は負だった。言及は減った。"
+
+
+def verdict_c():
+    v = SC["verdict"]
+    if v == "supported":
+        return "段階Cの条件を満たした。"
+    if v == "pretrend_rejected":
+        return "事前の傾向の検定が棄却されたので、段階Cは主張しない。"
+    if v == "cannot_judge":
+        return (
+            "ブートストラップの区間が0を含んだので、段階Cは判断できない。"
+            f"否定できるのは、1〜4週の平均で {f2(SC['ruled_out_above'])} を超える"
+            f"増加と {f2(SC['ruled_out_below'])} を下回る減少だけである。"
+        )
+    return "区間は0を含まず、要約値は負だった。"
+
+
+def same_dir():
+    if S["linear_poisson_same_direction"]:
+        return "線形とポアソンの要約値は同じ向き（正）だった。"
+    return "線形とポアソンの要約値は向きが違った。どちらかを選んで主張はしない。"
+```
+
+`{python} verdict_b()` 主分析の52論点で、注目ショックの後1〜4週の係数の平均は、発言1,000件あたり `{python} f2(ML["summary"])` 件だった（ワイルドクラスタ・ブートストラップの95%信頼区間 `{python} ci(ML)`）。ショックを受けた論点の −1週の Y の平均は `{python} f2(ML["treated_mean_at_ref"])` 件なので、その `{python} f"{100 * rel:.0f}"`% にあたる。事前の傾向（−8〜−2週の7係数がすべて0）の検定の p 値は `{python} fp(ML["pretrend_p"])` で、棄却されなかった。ポアソン擬似最尤では、要約値は対数の比で `{python} f3(MP["summary"])`（率にして約 `{python} pct(MP["summary"])` 増、95%区間 `{python} ci(MP, "crve")`）である。`{python} same_dir()`
+
+政治の外がきっかけのショックだけを使った段階Cは、`{python} CL["n_events"]` 件のショックで推定した。`{python} verdict_c()` 会期中のショックでは要約値 `{python} f2(IN["summary"])`（`{python} ci(IN)`）、閉会中のショックでは `{python} f2(OUTS["summary"])`（`{python} ci(OUTS)`）だった。逆方向（RQ4）では、国会側のショックのあと注目 A の1〜4週の平均は `{python} f3(R4["summary"])`（`{python} f"{float(R4['boot_ci_lo']):.3f}〜{float(R4['boot_ci_hi']):.3f}"`）で、事前の傾向が棄却された（p = `{python} fp(R4["pretrend_p"])`）。
+
+この推定値は、出来事・報道・注目をまとめた効果である。注目が急に高まるとき、多くの場合は出来事と報道が伴う。段階Bを満たしても、閲覧数の上昇そのものが国会での言及を増やした、とは書けない。
+
+数字はすべて `python -m kokkai_agenda.eventstudy` の出力（`reports/main/`）から読んでいる。入力は固定パネル `data/frozen/panel_v1*.parquet`（2026-11-15に作った版）だけである。定義は `reports/analysis_plan.md` の2〜6節と11節による。
+
+# 推定の設定
+
+主仕様は分析計画4節のとおりである。ショックの週を0として −8〜+12週の窓を切り、ショックを受けた論点と、その窓の21週に一度もショックを受けていない論点（比較対象）を並べる。ショックごとの塊を縦に積み、論点×ショックと暦週×ショックの固定効果を入れて、処置×経過週の係数 β_h を推定した。基準は −1週である。結果は Y（発言1,000件あたり）で、会議のない週は落とした。標準誤差は論点でクラスタ化した。
+
+対象は、2016-02-29の週から2026-06-01の週に起きた主仕様のショックである。主分析の52論点で `{python} ML["n_events"]` 件あり、52論点すべてが少なくとも1件のショックを持つ。比較対象は延べ `{python} ML["n_control_units"]` 論点×ショック（1件あたり平均 `{python} f"{float(ML['mean_controls_per_event']):.1f}"`）、積んだ行は `{python} ML["n_rows"]` である。同じ論点が多くのショックの比較対象になるので、比較対象は互いに独立ではない。論点でのクラスタ化はこの重なりを含む。
+
+定義に書かれていない細部は、実データで回す前に決め、`src/kokkai_agenda/eventstudy.py` の冒頭に書いてコミットした。主なものは次のとおりである。
+
+- 固定効果は、ショックごとの塊の中で、論点と暦週のダミーへの射影を正確に引いて取り除いた。どちらの固定効果も塊の中に入れ子なので、全体の射影と同じになる。
+- 比較対象の条件は、部分標本の推定でも、その論点の主仕様のショックのすべてで判断した。
+- クラスタ化した標準誤差には、小標本の補正 G/(G−1) × (N−1)/(N−K) をかけた。K は傾きの数と暦週×ショックの固定効果の水準の数 − 1 の和である。
+- 事前の傾向の検定は、ワルド統計量を7で割り、自由度 (7, G−1) の F 分布と比べた。
+- ブートストラップは、帰無仮説 θ = θ0 を課した制約つきの版（WCR）で、ラーデマッハ重みを論点ごとに引いた。回数は9,999、種は20261112で、どの θ0 にも同じ重みを使った。区間は検定の反転で出した。θ0 を θ̂ から外へ広げ、p 値が0.05を下回る点との間を二分法で詰めた。制約つきの残差は θ0 について1次なので、各 θ0 での t は推定をやり直さずに厳密に計算できる。推定をやり直した値と一致することはテストで確かめた。
+- ポアソン擬似最尤では、一致した発言数がすべて0の論点×ショックと暦週×ショックの行を、なくなるまで繰り返し落とした。主仕様で `{python} MP["extra_n_dropped_all_zero"]` 行である。区間はクラスタ化した標準誤差と t(G−1) で出し、ブートストラップは当てていない。
+
+計算は `{python} f"{sum(sum(v.values()) for v in RT.values()):.0f}"` 秒ほどで終わる（`runtime.json`、実行のたびに変わる）。主仕様のブートストラップは `{python} f"{RT['main52']['bootstrap_sec']:.1f}"` 秒だった。同じパネルから2回作り、`runtime.json` を除くすべての出力（図を含む）のハッシュが一致することを確かめた。
+
+# 段階B 主仕様
+
+![主仕様の係数と、クラスタ化した標準誤差による95%区間。網かけは要約値に使う1〜4週。](main/main_coefs.png)
+
+```{python}
+#| output: asis
+rows = []
+for r in (ML, MP):
+    rows.append(
+        [
+            "線形" if r["model"] == "linear" else "ポアソン",
+            f3(r["summary"]),
+            f3(r["summary_se"]),
+            ci(r, "crve"),
+            ci(r) if r["boot_ci_lo"] else "—",
+            fp(r["boot_p"]) if r["boot_p"] else "—",
+            f"{f2(r['pretrend_f'])}（{fp(r['pretrend_p'])}）",
+            r["n_obs"],
+            r["n_clusters"],
+        ]
+    )
+table(
+    ["モデル", "要約値", "標準誤差", "区間（t）", "区間（WCR）", "p（WCR）", "事前の傾向 F（p）", "行", "論点"],
+    rows,
+    caption="主仕様の要約値（1〜4週の係数の平均）。線形は Y（発言1,000件あたり）、ポアソンは対数の比",
+    align=["l", "r", "r", "r", "r", "r", "r", "r", "r"],
+)
+```
+
+```{python}
+#| output: asis
+table(
+    ["条件", "結果", "満たすか"],
+    [
+        ["要約値が正", f2(SB["summary"]), "はい" if SB["positive"] else "いいえ"],
+        [
+            "ブートストラップの区間が0を含まない",
+            f"{f2(SB['boot_ci'][0])}〜{f2(SB['boot_ci'][1])}",
+            "はい" if SB["ci_excludes_zero"] else "いいえ",
+        ],
+        [
+            "事前の傾向が棄却されない",
+            f"p = {fp(SB['pretrend_p'])}",
+            "はい" if not SB["pretrend_rejected"] else "いいえ",
+        ],
+    ],
+    caption="段階Bの判断の規則（分析計画5節）",
+    align=["l", "r", "l"],
+)
+```
+
+`{python} verdict_b()` 係数を週ごとに見ると、0週（ショックの週）は小さく、1週から上がる。5週以降も点推定は正のまま残るが、週ごとの区間は広く、何週まで続くかは言えない。要約値は1〜4週の1つだけを事前に決めたので、5週以降の係数は判断に使わない。
+
+0週を要約値に入れていないのは、週の中で注目と国会のどちらが先かが週次ではわからないからである（4節）。
+
+# 段階C 政治の外がきっかけのショック
+
+きっかけを分類したのは z の大きい上位30件で、そのうち主分析の論点で窓の期間に入るのは `{python} est("top30")["n_events"]` 件、政治の外がきっかけは `{python} CL["n_events"]` 件（論点は `{python} CL["n_treated_topics"]`）だった。
+
+```{python}
+#| output: asis
+rows = []
+for name, label in (
+    ("outside_politics", "政治の外がきっかけ（段階C）"),
+    ("top30", "上位30件のすべて（参考）"),
+    ("top30_not_outside", "上位30件のうち政治の外でない（参考）"),
+):
+    for m in ("linear", "poisson"):
+        r = est(name, m)
+        rows.append(
+            [
+                label,
+                "線形" if m == "linear" else "ポアソン",
+                r["n_events"],
+                r["n_treated_topics"],
+                f3(r["summary"]),
+                ci(r) if m == "linear" else ci(r, "crve"),
+                fp(r["pretrend_p"]),
+            ]
+        )
+table(
+    ["ショック", "モデル", "件数", "論点", "要約値", "95%区間", "事前の傾向 p"],
+    rows,
+    caption="きっかけ別の推定。線形の区間はブートストラップ、ポアソンの区間は t による",
+    align=["l", "l", "r", "r", "r", "r", "r"],
+)
+```
+
+`{python} verdict_c()` 主仕様の要約値 `{python} f2(ML["summary"])` はこの区間の中にあるので、政治の外がきっかけのショックの効果が主仕様と違うかどうかも言えない。
+
+ポアソンでは、政治の外がきっかけのショックの要約値は `{python} f2(CP["summary"])` と大きいが、事前の傾向の検定が強く棄却された（p = `{python} fp(CP["pretrend_p"])`）。これらのショックの論点は −1週の言及が少なく（ショックを受けた論点の −1週の Y の平均は `{python} f2(CL["treated_mean_at_ref"])`、主仕様では `{python} f2(ML["treated_mean_at_ref"])`）、比の推定は少ない件数に左右されやすい。この結果を段階Cの根拠にはしない。
+
+標本の小ささは、区間の幅以外にも問題になる。ワイルドクラスタ・ブートストラップは、処置を受けたクラスタが少ないとき（ここでは `{python} CL["n_treated_topics"]` 論点）、区間の被覆が名目の95%から外れやすいことが知られている。段階Cの区間は、目安として読む。
+
+# RQ3 会期中と閉会中
+
+ショックの週の月曜が会期に入っているかで分けた。比較対象の選び方は主仕様と同じである。
+
+```{python}
+#| output: asis
+rows = []
+for name, label in (("in_session", "会期中"), ("out_of_session", "閉会中")):
+    for m in ("linear", "poisson"):
+        r = est(name, m)
+        rows.append(
+            [
+                label,
+                "線形" if m == "linear" else "ポアソン",
+                r["n_events"],
+                f3(r["summary"]),
+                ci(r) if m == "linear" else ci(r, "crve"),
+                fp(r["pretrend_p"]),
+                f2(r["treated_mean_at_ref"]),
+                r["n_treated_ref_rows"],
+            ]
+        )
+table(
+    ["ショック", "モデル", "件数", "要約値", "95%区間", "事前の傾向 p", "−1週の Y の平均", "−1週の行"],
+    rows,
+    caption="会期中と閉会中のショック。線形の区間はブートストラップ、ポアソンの区間は t による",
+    align=["l", "l", "r", "r", "r", "r", "r", "r"],
+)
+```
+
+![会期中・閉会中・政治の外がきっかけのショックの係数（線形）。](main/rq3_coefs.png)
+
+会期中のショックでは、要約値は正で区間は0を含まない。閉会中のショックでは、点推定は会期中より大きいが、区間が広く0を含む。閉会中は会議のない週が多く、ショックの後1〜4週の行の一部が落ちる。基準の −1週に会議があったのも、閉会中の `{python} OUTS["n_events"]` 件のうち `{python} OUTS["n_treated_ref_rows"]` 件だけである。2つの差の検定はしていないので、会期中と閉会中で効果が違うとは言えない。会議のあった週だけを数える時計での推定（設計資料5.5節）は、まだ出していない。
+
+# RQ4 逆方向 国会側のショックと注目
+
+国会側のショックは、会議のあった週だけを並べた Y の系列に、3.3節の条件1〜3を当てて決めた。「直前8週」は、この系列で直前の8つ（会議のあった8週）とした。主分析の52論点で `{python} Q4["n_diet_shocks_main52"]` 件、窓の期間に入るのは `{python} Q4["n_diet_shocks_main52_in_window"]` 件（`{python} Q4["n_topics_with_diet_shock_in_window"]` 論点）である。
+
+直前8つの会議の週がそろう `{python} Q4["n_eligible_weeks_main52"]` 週のうち、`{python} Q4["n_mad_zero_weeks_main52"]` 週（`{python} f"{100 * Q4['n_mad_zero_weeks_main52'] / Q4['n_eligible_weeks_main52']:.0f}"`%）は中央絶対偏差が0で、z を定義できずショックとしなかった。そのため国会側のショックは、ふだんから言及のある論点に偏る。論点ごとの Y の平均とショックの件数の順位相関は `{python} f2(Q4["spearman_mean_y_vs_n_shocks"])`、Y が0の週の割合とショックの件数の順位相関は `{python} f2(Q4["spearman_share_zero_vs_n_shocks"])` だった。
+
+![国会側のショックのあとの注目 A（線形、クラスタ化した標準誤差による95%区間）。](main/rq4_coefs.png)
+
+```{python}
+#| output: asis
+table(
+    ["要約値（A）", "95%区間（WCR）", "区間（t）", "事前の傾向 F（p）", "ショック", "比較対象", "行"],
+    [
+        [
+            f3(R4["summary"]),
+            f"{float(R4['boot_ci_lo']):.3f}〜{float(R4['boot_ci_hi']):.3f}",
+            f"{float(R4['crve_ci_lo']):.3f}〜{float(R4['crve_ci_hi']):.3f}",
+            f"{f2(R4['pretrend_f'])}（{fp(R4['pretrend_p'])}）",
+            R4["n_events"],
+            R4["n_control_units"],
+            R4["n_rows"],
+        ]
+    ],
+    caption="国会側のショックのあとの注目。A は対数なので、0.01 はおよそ1%の差",
+    align=["r"] * 7,
+)
+```
+
+事前の傾向の検定は棄却された。国会側のショックを受けた論点の注目は、−8〜−4週には比較対象より低く、−2週にかけて上がっている。つまり、国会での言及が急に増える前の数週間に、その論点の注目がすでに上がっていた。この形では、国会側のショックのあとに注目が変わったかどうかを、この設計で読むことはできない。1〜4週の要約値は −1週と比べてわずかに負だが、区間は0を含む。国会→注目の効果については、何も言えないと書く。
+
+# 週の中の前後
+
+ショックの週の7日について、閲覧数の増加の日と国会での言及の増加の日を決め、国会の日が閲覧数の日より2日以上前のショックを「国会が先だった」とした。どちらの日も、その週の前の56日の日次の値の最大を初めて超えた日である（国会側は会議のあった日だけを見る）。閲覧数の日付は協定世界時なので、1日以内の前後は判定しない。
+
+主分析の `{python} WW["n_shocks_main52"]` 件のうち、閲覧数の増加の日が決まったのは `{python} WW["n_attention_day_defined"]` 件、国会での言及の増加の日が決まったのは `{python} WW["n_diet_day_defined"]` 件だった。国会が先だったのは `{python} WW["n_diet_first"]` 件である。確認として、閲覧数の日を週の中で日次 A が最大の日に替えると `{python} WW["n_diet_first_peak"]` 件になる。
+
+```{python}
+#| output: asis
+rows = []
+for r, label in (
+    (ML, "主仕様"),
+    (X1, "国会が先だったショックを除く"),
+    (X2, "同上（閲覧数の日を最大の日にした確認）"),
+):
+    rows.append([label, r["n_events"], f3(r["summary"]), ci(r), fp(r["pretrend_p"])])
+table(
+    ["標本", "ショック", "要約値", "95%区間（WCR）", "事前の傾向 p"],
+    rows,
+    caption="週の中で国会が先だったショックを除いた推定（線形）",
+    align=["l", "r", "r", "r", "r"],
+)
+```
+
+除くショックは少なく、どちらの定義でも要約値はほとんど変わらない。国会での言及の増加の日が決まるショック自体が少ない。週の中で国会が先に動いた例は、主仕様の推定をほとんど左右していない。
+
+# 55論点での確認
+
+主分析から外した3論点（少子化、いじめ、北朝鮮のミサイル発射）を含めた55論点で、主仕様を推定し直した。ショックは `{python} A55["n_events"]` 件である。要約値は `{python} f2(A55["summary"])`（`{python} ci(A55)`）、事前の傾向の p 値は `{python} fp(A55["pretrend_p"])`、ポアソンでは `{python} f3(est("all55", "poisson")["summary"])`（`{python} ci(est("all55", "poisson"), "crve")`）だった。52論点の結果と同じ向きである。
+
+![要約値とブートストラップの95%区間（線形）。](main/summary_forest.png)
+
+# 読み方と限界
+
+- 全ショックの推定は、出来事・報道・注目をまとめた効果である（分析計画5節）。注目だけの効果に近づけるはずの段階Cは、標本が小さく判断できなかった。
+- 国会側の指標はキーワードの一致で、論点への言及の量を測る。議論が深まったかどうかは測っていない。人工知能の論点では、古い年に別の略語による誤った一致が残る（分析計画11節）。
+- 比較対象は、窓の中でショックを受けていない論点である。窓の外の直前のショックの影響が残る論点も比較対象に入る。同じ分野の論点を比較対象から外した版、偽の論点・偽の時点での推定、仕様曲線（分析計画9節）はまだ出していない。
+- 閲覧数の日付は協定世界時、会議の日付は日本時間で、9時間のずれは直していない。
+- 会期中と閉会中の差、きっかけによる差は検定していない。
+
+# 出力の表
+
+`reports/main/` の表の列は次のとおりである。
+
+- `estimates.csv`: 推定×モデル（`linear`、`poisson`）ごとの行。`summary`（1〜4週の係数の平均）、`summary_se`、`crve_ci_lo`・`crve_ci_hi`（t(G−1) による区間）、`crve_p`、`boot_ci_lo`・`boot_ci_hi`・`boot_p`（WCR、線形のみ）、`boot_reps`、`boot_seed`、`pretrend_f`・`pretrend_df1`・`pretrend_df2`・`pretrend_p`、`n_obs`、`n_clusters`、`k_dof`（補正の K）、`n_events`（ショックの数）、`n_events_with_rows`、`n_treated_topics`、`n_control_units`（比較対象の論点×ショックの延べ数）、`n_events_without_controls`、`mean_controls_per_event`、`n_rows`、`n_rows_treated`、`treated_mean_at_ref`（処置の −1週の結果の平均）、`n_treated_ref_rows`、`extra_n_dropped_all_zero`（ポアソンで落とした行）、`extra_iterations`、`estimation`、`label`。
+- `coefs.csv`: 推定×モデル×h の係数、クラスタ化した標準誤差、t(G−1) による95%区間。h = −1 は0で固定。
+- `shocks.csv`: 55論点の窓の期間のショック。z、会期中か、きっかけ、週の中の日（`attention_day`、`attention_peak_day`、`diet_day`、月曜を0とする）、`diet_first`、`diet_first_peak`。
+- `diet_shocks.csv`: 国会側のショック（55論点）。週、Y、基準の中央と中央絶対偏差、z、窓の期間に入るか。
+- `diet_shock_topics.csv`: 論点ごとの会議のあった週、条件1を満たす週、中央絶対偏差が0の週、国会側のショックの数、Y の平均、Y が0の週の割合、注目ショックの数。
+- `summary.json`: 設定、段階B・Cの判断、線形とポアソンの向き、週の中の前後の件数、RQ4 の件数と偏り。
+- `runtime.json`: 推定ごとの計算時間（秒）。実行のたびに変わる。
