@@ -800,6 +800,21 @@ Y の欠測は件数の列から決め、もとの表の `share_speeches_all` ×
 
 列の意味は `reports/main.qmd` の最後の節に書いた。
 
+## 頑健性の確認の出力
+
+`python -m kokkai_agenda.robustness --data-dir <データのルート>` は、固定パネル（`data/frozen/`）、`reports/validity/trends_correlation.csv`、設定ファイルと、`<データのルート>/interim` の Git 管理外の表（`trends_shocks.parquet`、閲覧数の2つの表、`speeches.parquet`、`embeddings/`）を読み、`reports/robustness/` に書く。データのルートは `--data-dir`、なければ環境変数 `KA_DATA_DIR`、既定は `data` である。管理外の表がない仕様は推定せず、`summary.json` の `info.not_run` に書く。定義は `reports/analysis_plan.md` の4、7、9節による。定義に書かれていない細部（各仕様の作り方、偽の論点・偽の時点の引き方、仕様曲線の数え方）は、実データで回す前に決め、`src/kokkai_agenda/robustness.py` の冒頭に書いた。乱数の種は、ブートストラップが20261112、偽の論点が (20261112, 1)、偽の時点が (20261112, 2) である。
+
+| ファイル | 内容 | 行の単位 |
+|---|---|---|
+| `specs.csv` | 仕様ごとの要約値、区間と区間の出し方、事前の傾向の検定、段階Bの規則での判定、標本の大きさ | 仕様 |
+| `coefs.csv` | 係数 β_h と、論点でクラスタ化した標準誤差 | 仕様×h |
+| `placebo.csv` | 偽の論点・偽の時点の各回の要約値とショックの数 | 種類×回 |
+| `summary.json` | 主仕様、仕様曲線の割合、結果が変わった仕様、Trends の判断、偽の分布の中の主仕様の位置、各仕様の件数 | |
+| `runtime.json` | 仕様ごとの計算時間（秒）。実行のたびに変わる | |
+| `spec_curve.png`、`spec_other_units.png`、`placebo.png` | 図 | |
+
+列の意味は `reports/robustness.qmd` の最後の節に書いた。
+
 ## 再現性
 
 生データの読み込みはファイルのパスの順、出力の行の順序はキーの順に固定している。乱数は使っていない。実データで発言の表と閲覧数の表を2回作り、ファイルのハッシュが一致することを確かめた。テストでも、作り物のデータを2回処理して同じバイト列になることを確かめている。国会側の指標の表も、実データで2回作ってファイルのハッシュが一致することと、テストで同じ入力から同じバイト列ができることを確かめた。
