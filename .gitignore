@@ -15,4 +15,5 @@ build/
 data/external/*
 !data/external/README.md
 !data/external/trends/
+!data/external/trends_recheck/
 .vscode/

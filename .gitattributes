@@ -1,2 +1,3 @@
 # 書き出したままのバイト列を保つ（export_log.csv のハッシュと合わせるため）
 data/external/trends/* -text
+data/external/trends_recheck/* -text
