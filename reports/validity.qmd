@@ -1,0 +1,612 @@
+---
+title: "測定の妥当性"
+lang: ja
+format:
+  html:
+    toc: true
+    embed-resources: true
+execute:
+  echo: false
+  warning: false
+jupyter: python3
+---
+
+```{python}
+#| label: setup
+import csv
+import json
+from pathlib import Path
+
+import yaml
+
+OUT = Path("validity")
+S = json.loads((OUT / "summary.json").read_text(encoding="utf-8"))
+# 論点の表示名は設定ファイルから読む（集計の出力に残った名前は使わない）。
+N = {
+    t["id"]: t["name"]
+    for t in yaml.safe_load(Path("../config/topics.yaml").read_text(encoding="utf-8"))
+    if t.get("status") == "approved"
+}
+
+
+def read(name):
+    path = OUT / name
+    if not path.is_file():
+        return []
+    with path.open(encoding="utf-8", newline="") as f:
+        return list(csv.DictReader(f))
+
+
+def num(x):
+    return None if x in (None, "") else float(x)
+
+
+def f2(x):
+    x = num(x) if isinstance(x, str) else x
+    return "—" if x is None else f"{x:.2f}"
+
+
+def f3(x):
+    x = num(x) if isinstance(x, str) else x
+    return "—" if x is None else f"{x:.3f}"
+
+
+def pct(x, d=1):
+    x = num(x) if isinstance(x, str) else x
+    return "—" if x is None else f"{100 * x:.{d}f}%"
+
+
+def ci(r):
+    return f"{f2(r['precision_lo'])}〜{f2(r['precision_hi'])}"
+
+
+def ok(x):
+    return {"True": "届く", "False": "届かない"}.get(x, "—")
+
+
+def table(header, rows, caption=None, align=None):
+    """パイプ表を書く。caption は表のすぐ後に `: ` で始まる行として書く。"""
+    align = align or ["l"] + ["r"] * (len(header) - 1)
+    sep = ["---:" if a == "r" else ":---" for a in align]
+    lines = ["| " + " | ".join(header) + " |", "| " + " | ".join(sep) + " |"]
+    lines += ["| " + " | ".join(str(c) for c in r) + " |" for r in rows]
+    if caption:
+        lines += ["", ": " + caption]
+    print("\n".join(lines) + "\n")
+
+
+DM = read("diet_metrics.csv")
+
+
+def dm(labeler, crit, topic=None):
+    rows = [r for r in DM if r["labeler"] == labeler and r["criterion"] == crit]
+    if topic is None:
+        return [r for r in rows if r["topic_id"] != "all"]
+    return next(r for r in rows if r["topic_id"] == topic)
+
+
+def n_meet(labeler, crit, key):
+    return sum(r[key] == "True" for r in dm(labeler, crit))
+
+
+def n_both(labeler, crit):
+    return sum(
+        r["meets_precision"] == "True" and r["meets_recall"] == "True"
+        for r in dm(labeler, crit)
+    )
+
+
+A21, A2 = dm("a", "21", "all"), dm("a", "2", "all")
+B21, B2 = dm("b", "21", "all"), dm("b", "2", "all")
+AG = S["agreement_ab"]
+RV = read("revised_metrics.csv")
+RES = [r for r in RV if r["sample_set"] == "reserve"]
+AI = S["ai_false_match"]
+AIY = read("ai_false_match_by_year.csv")
+ST = S["shock_triggers"]
+LOO = S["leave_one_article_out"]
+CS = read("topic_pair_correlation_summary.csv")
+
+
+def cs(pairs, kind):
+    return next(r for r in CS if r["pairs"] == pairs and r["kind"] == kind)
+```
+
+この報告は、国会側の指標（キーワードの一致）と注目の指標（Wikipedia の閲覧数）が、測りたいものをどこまで測れているかを確かめた結果である。項目は `docs/design.md` 6章で決めたものをすべて並べ、できていない項目はそう書いた。数字はすべて `python -m kokkai_agenda.validity` の出力（`reports/validity/`）から読んでいる。判定の集計は2026-11-15時点の `annotation/labels_a.csv` と `annotation/labels_b.csv` による。
+
+国会側のキーワードは、主な基準（判定2と1を正例）で、検証用の10論点を合わせた適合率が `{python} f2(A21["precision"])`（95%信頼区間 `{python} ci(A21)`、一致150件中 `{python} A21["n_match_positive"]` 件）、重みつき再現率が `{python} f2(A21["recall_w"])` だった。目安（適合率0.85、再現率0.60）の両方に届いたのは10論点中 `{python} n_both("a", "21")` 論点である。もとの基準（判定2だけを正例）では、適合率が `{python} f2(A2["precision"])` で、両方に届いたのは `{python} n_both("a", "2")` 論点だった。キーワードは「論点の議論」ではなく「論点への言及」を測っていると読むべきで、結論もそこまでにとどめる。
+
+注目の側は、ショック上位 `{python} ST["n"]` 件のうち `{python} ST["n_explained"]` 件が実際の出来事で説明できた。一方で、記事を1本抜くとショックの集合はかなり入れ替わる。Wikipedia と Google Trends の週次相関は、Trends の値に対数をとる前処理が決まっていないので、まだ計算していない。
+
+# 国会側の指標
+
+## キーワードの適合率と再現率
+
+本標本は10論点×30件の300件で、論点ごとに層Aから15件、層Bから10件、層Cから5件を抜いた（`annotation/sampling.md`）。層Aは直す前のキーワードに一致した発言、層Bは一致しないが埋め込みの類似度が閾値以上の発言、層Cはそれ以外である。判定は `labels_a.csv` の1回目（round 1）を使う。キーワードの一致は鍵の表の `keyword_match`、つまり直す前のキーワードによる一致である。
+
+計算の定義は次のとおりである。
+
+- 適合率は、層Aの項目のうち正例の件数を、層Aの件数（論点ごとに15件）で割った値である。重みはつけない。直す前のキーワードでは、一致した項目はすべて層Aにあり、層の中の重みは同じなので、重みをつけても値は変わらない。95%信頼区間はウィルソンの方法（z = 1.96）で出す。
+- 重みつき再現率は、項目 i の抽出確率 π_i（層の抽出数 ÷ 層の大きさ。鍵の表の `inclusion_prob`）の逆数を重み w_i = 1/π_i として、Σ(正例かつ一致の w_i) ÷ Σ(正例の w_i) で出す。母集団は、全文のある期間（2023-11-01〜2026-10-31）の対象294,114発言である。
+- 全論点の値は、適合率が150件の件数の比、再現率が300件を同じ式で合わせたものである。論点ごとの母集団を足し合わせた、発言×論点の組についての再現率にあたる。
+- 合否は点推定で判定する。
+
+主な基準は「判定2と1を正例」、もとの基準は「判定2だけを正例」である。もとの基準はラベルづけの前に決めていた。本標本の1回目の判定を集計したあとで、2026-11-14に主な基準を広げた（`reports/analysis_plan.md` 11節）。キーワードの一致は語が出てきた発言を数えるもので、発言がその論点を主題にしているかは区別しないからである。結果を見てから基準を変えたので、もとの基準の値を同じ表に並べる。目安の値は変えていない。
+
+```{python}
+#| output: asis
+rows = []
+for r21 in dm("a", "21"):
+    r2 = dm("a", "2", r21["topic_id"])
+    rows.append(
+        [
+            N[r21["topic_id"]],
+            f'{r21["n_match_positive"]}/{r21["n_match"]}',
+            f2(r21["precision"]),
+            ci(r21),
+            f2(r21["recall_w"]),
+            f'{ok(r21["meets_precision"])}・{ok(r21["meets_recall"])}',
+            f'{r2["n_match_positive"]}/{r2["n_match"]}',
+            f2(r2["precision"]),
+            f2(r2["recall_w"]),
+            f'{ok(r2["meets_precision"])}・{ok(r2["meets_recall"])}',
+        ]
+    )
+for r21, r2 in ((A21, A2),):
+    rows.append(
+        [
+            "全論点",
+            f'{r21["n_match_positive"]}/{r21["n_match"]}',
+            f2(r21["precision"]),
+            ci(r21),
+            f2(r21["recall_w"]),
+            "",
+            f'{r2["n_match_positive"]}/{r2["n_match"]}',
+            f2(r2["precision"]),
+            f2(r2["recall_w"]),
+            "",
+        ]
+    )
+table(
+    [
+        "論点",
+        "正例/一致（2と1）",
+        "適合率",
+        "95%区間",
+        "再現率",
+        "目安（適合率・再現率）",
+        "正例/一致（2のみ）",
+        "適合率",
+        "再現率",
+        "目安（適合率・再現率）",
+    ],
+    rows,
+    "表1 本標本300件でのキーワードの適合率と重みつき再現率（判定は1組目の1回目）",
+    ["l", "r", "r", "r", "r", "l", "r", "r", "r", "l"],
+)
+```
+
+```{python}
+#| fig-cap: "図1 論点ごとの適合率（95%区間つき）と重みつき再現率。破線は目安。"
+import matplotlib.pyplot as plt
+from matplotlib import font_manager
+
+for name in ("Yu Gothic", "Meiryo", "MS Gothic", "Noto Sans CJK JP", "IPAexGothic"):
+    if any(f.name == name for f in font_manager.fontManager.ttflist):
+        plt.rcParams["font.family"] = name
+        break
+
+topics = dm("a", "21")
+y = list(range(len(topics)))[::-1]
+fig, axes = plt.subplots(1, 2, figsize=(9, 4.2), sharey=True)
+for ax, key, target, title in (
+    (axes[0], "precision", 0.85, "適合率"),
+    (axes[1], "recall_w", 0.60, "重みつき再現率"),
+):
+    for crit, marker, dy, label in (("21", "o", 0.12, "2と1"), ("2", "s", -0.12, "2のみ")):
+        rs = dm("a", crit)
+        xs = [num(r[key]) for r in rs]
+        if key == "precision":
+            lo = [num(r[key]) - num(r["precision_lo"]) for r in rs]
+            hi = [num(r["precision_hi"]) - num(r[key]) for r in rs]
+            ax.errorbar(xs, [v + dy for v in y], xerr=[lo, hi], fmt=marker,
+                        capsize=2, label=label)
+        else:
+            ax.plot(xs, [v + dy for v in y], marker, label=label)
+    ax.axvline(target, ls="--", lw=1, color="gray")
+    ax.set_xlim(0, 1.02)
+    ax.set_title(title)
+axes[0].set_yticks(y)
+axes[0].set_yticklabels([N[r["topic_id"]] for r in topics])
+axes[1].legend(title="正例", loc="lower left")
+fig.tight_layout()
+plt.show()
+```
+
+主な基準で適合率が目安に届かなかったのは、`{python} N["birthrate"]`（`{python} f2(dm("a", "21", "birthrate")["precision"])`）と`{python} N["bullying"]`（`{python} f2(dm("a", "21", "bullying")["precision"])`）である。再現率が届かなかったのは、`{python} N["ai"]`（`{python} f2(dm("a", "21", "ai")["recall_w"])`）、`{python} N["nk_missiles"]`（`{python} f2(dm("a", "21", "nk_missiles")["recall_w"])`）、`{python} N["nuclear_power"]`（`{python} f2(dm("a", "21", "nuclear_power")["recall_w"])`）である。もとの基準では、適合率が届いたのは `{python} n_meet("a", "2", "meets_precision")` 論点だけだった。
+
+適合率は論点ごとに15件から出しているので、区間の幅は広い。15件中13件（0.87）の区間は `{python} ci(dm("a", "21", "minimum_wage"))` で、目安の0.85をはさむ。合否は点推定で決めたが、0.80と0.87の違いを区別できるだけの件数はない。
+
+再現率の重みは層によって大きく違う。層Cは母集団のほとんどを占め、1件の重みは約 `{python} f"{num(dm('a', '21', 'ai')['weight_C']):,.0f}"` で、層Aの1件（論点によって `{python} f"{min(num(r['weight_A']) for r in dm('a', '21')):.0f}"`〜`{python} f"{max(num(r['weight_A']) for r in dm('a', '21')):.0f}"`）の `{python} f"{num(dm('a', '21', 'ai')['weight_C']) / max(num(r['weight_A']) for r in dm('a', '21')):.0f}"`〜`{python} f"{num(dm('a', '21', 'ai')['weight_C']) / min(num(r['weight_A']) for r in dm('a', '21')):,.0f}"` 倍になる。今回、層Cの50件に正例は `{python} sum(int(r["pos_C"]) for r in dm("a", "21"))` 件だった。層Cの5件のうち1件でも正例であれば、再現率は大きく下がる。表2は、層Cの負例が1件だけ正例だった場合の再現率である。再現率の区間は出していない。層Cに正例がないと、層の中で抜き直す方法では区間が0の幅になり、不確かさを表せないためである。
+
+```{python}
+#| output: asis
+table(
+    ["論点", "層Aの重み", "層Bの重み", "層Cの重み", "正例 A/B/C", "再現率", "層Cに正例が1件あった場合"],
+    [
+        [
+            N[r["topic_id"]],
+            f'{num(r["weight_A"]):,.0f}',
+            f'{num(r["weight_B"]):,.0f}',
+            f'{num(r["weight_C"]):,.0f}',
+            f'{r["pos_A"]}/{r["pos_B"]}/{r["pos_C"]}',
+            f2(r["recall_w"]),
+            f2(r["recall_w_if_one_more_C"]),
+        ]
+        for r in dm("a", "21")
+    ],
+    "表2 層ごとの重み（抽出確率の逆数）と、層Cの1件で再現率が動く幅（判定2と1を正例）",
+)
+```
+
+## 目安に届かなかった5論点への対処
+
+`reports/analysis_plan.md` 11節の規則に従い、2026-11-14に4論点のキーワードか除外語を直し、`{python} N["birthrate"]`を主分析から外した。直した内容は、`{python} N["ai"]`のキーワードに「AI」を足し、除外語に USAID、UNAIDS、AIIB、AIST、NAVAIR を足したこと、`{python} N["nuclear_power"]`に「原発」を、`{python} N["nk_missiles"]`に「核・ミサイル」「核、ミサイル」を足したこと、`{python} N["bullying"]`の除外語に「下請いじめ」「自治体いじめ」を足したことである。直す語は本標本の判定を見て選んだので、本標本での値は高めに出る。そこで評価は、最初に取り分けた予備100件（論点ごとに層A 5件、B 3件、C 2件）で行った。予備の判定は同じ `labels_a.csv` の1回目である。
+
+予備での一致は、いまの `config/topics.yaml` を `diet_index.topic_match` で発言の本文に当てて決める。直したキーワードには層Bや層Cの発言も一致するので、一致した項目は複数の層にまたがる。表3の適合率は、分析計画11節と同じく一致した項目の件数の比である。重みつきの適合率（Σ(正例かつ一致の w_i) ÷ Σ(一致の w_i)）も並べた。重みは予備の抽出確率の逆数である。正例は判定2と1で、点推定が目安のどちらかに届かなければ主分析から外す、と予備の判定の前に決めていた。
+
+```{python}
+#| output: asis
+table(
+    ["論点", "正例/一致", "適合率", "95%区間", "重みつき適合率", "重みつき再現率", "結果"],
+    [
+        [
+            N[r["topic_id"]],
+            f'{r["n_match_positive"]}/{r["n_match"]}',
+            f2(r["precision"]),
+            ci(r),
+            f2(r["precision_w"]),
+            f2(r["recall_w"]),
+            "主分析に残す" if r["keep_by_rule"] == "True" else "主分析から外す",
+        ]
+        for r in RES
+    ],
+    "表3 直したキーワードの予備100件での評価（判定2と1を正例）",
+)
+```
+
+予備は論点ごとに10件しかなく、直したキーワードに一致するのは5〜6件である。`{python} N["bullying"]`と`{python} N["nk_missiles"]`は、5件中1件が「関係ない」だっただけで外れた。区間は0.38〜0.96と広く、この2論点の指標が悪いと言える結果ではない。それでも、事前に決めた規則のとおりに外した。外したのは、`{python} N["birthrate"]`、`{python} N["bullying"]`、`{python} N["nk_missiles"]`の3論点で、設定ファイルでは `main_analysis: false` にしてある。主分析の論点は `{python} S["main_analysis_topics"]` である。3論点を含めた55論点での推定は、頑健性の確認として報告する。
+
+参考として、直したキーワードを本標本に当てた値を表4に示す。語を選ぶのに使った標本なので、評価には使わない。分析計画11節の本標本での値（`{python} N["nuclear_power"]`0.91、`{python} N["nk_missiles"]`0.90）は、表4の重みつき適合率にあたる。件数の比では、それぞれ `{python} f2(next(r for r in RV if r["sample_set"] == "main" and r["topic_id"] == "nuclear_power")["precision"])` と `{python} f2(next(r for r in RV if r["sample_set"] == "main" and r["topic_id"] == "nk_missiles")["precision"])` になる。予備では、件数の比と重みつきの比は4論点とも同じ値で、合否は変わらない。
+
+```{python}
+#| output: asis
+table(
+    ["論点", "正例/一致", "適合率", "重みつき適合率", "重みつき再現率", "直す前の再現率"],
+    [
+        [
+            N[r["topic_id"]],
+            f'{r["n_match_positive"]}/{r["n_match"]}',
+            f2(r["precision"]),
+            f2(r["precision_w"]),
+            f2(r["recall_w"]),
+            f2(r["old_recall_w"]),
+        ]
+        for r in RV
+        if r["sample_set"] == "main"
+    ],
+    "表4 直したキーワードを本標本に当てた値（参考。語を選ぶのに使った標本）",
+)
+```
+
+検証していない45論点は、キーワードをそのまま使う。10論点の結果から全体の精度を推し量ることになる。
+
+## 2組目の判定との一致度
+
+2組目の判定（`annotation/labels_b.csv`）は、人ではなく言語モデルによる判定である。言語モデル（Anthropic の Claude Opus 5.5、モデルID `claude-opus-5-5`）が、2026-11-14に、判定の基準（`annotation/codebook.md`）とラベルづけ用の表（発言の本文と論点名）だけを読んで、本標本300件を判定した。1組目の判定、キーワードの一致、類似度、層は見せていない。人による独立の判定ではないので、ここでの一致度は「人どうしの一致」の代わりにはならない。2組目は予備の100件と2回目の50件を判定していない。
+
+一致度は、両方に判定のある `{python} AG["n"]` 件について、コーエンのκ（重みなし）で出す。κ = (p_o − p_e) ÷ (1 − p_e) で、p_o は一致の割合、p_e は2組の判定の周辺の割合から求めた偶然の一致である。3段階のまま、「2」と「1と0」に分けた場合、「2と1」と「0」に分けた場合の3通りを出した。
+
+```{python}
+#| output: asis
+table(
+    ["分け方", "κ"],
+    [
+        ["3段階（2、1、0）", f2(AG["kappa_3"])],
+        ["2 対 1と0", f2(AG["kappa_2_vs_rest"])],
+        ["2と1 対 0", f2(AG["kappa_21_vs_0"])],
+    ],
+    f"表5 1組目と2組目の判定の一致（本標本、{AG['n']} 件）",
+)
+```
+
+3段階で判定が同じだったのは `{python} pct(AG["agree_3"], 0)` である。混同行列（行が1組目、列が2組目）は次のとおりである。
+
+```{python}
+#| output: asis
+names = {"2": "2 議論している", "1": "1 触れているだけ", "0": "0 関係ない"}
+table(
+    ["1組目 ＼ 2組目", "2", "1", "0"],
+    [[names[r["a"]], r["b_2"], r["b_1"], r["b_0"]] for r in read("confusion_ab.csv")],
+    "表6 判定の混同行列（行が1組目、列が2組目）",
+)
+```
+
+食い違いの多くは、2と1の境目にある。2組目は1を多くつけた（1組目 `{python} S["labels"]["a"]["label_counts_main"]["1"]` 件、2組目 `{python} S["labels"]["b"]["label_counts_main"]["1"]` 件）。2組目は `{python} S["labels"]["b"]["unsure_round1_main"]` 件に迷った印をつけ、1組目は0件だった。
+
+2組目の判定で出した適合率と再現率を表7に並べる。定義は表1と同じである。
+
+```{python}
+#| output: asis
+rows = []
+for a21 in dm("a", "21"):
+    t = a21["topic_id"]
+    b21, a2, b2 = dm("b", "21", t), dm("a", "2", t), dm("b", "2", t)
+    rows.append(
+        [
+            N[a21["topic_id"]],
+            f2(a21["precision"]), f2(b21["precision"]),
+            f2(a21["recall_w"]), f2(b21["recall_w"]),
+            f2(a2["precision"]), f2(b2["precision"]),
+            f2(a2["recall_w"]), f2(b2["recall_w"]),
+        ]
+    )
+rows.append(
+    [
+        "全論点",
+        f2(A21["precision"]), f2(B21["precision"]),
+        f2(A21["recall_w"]), f2(B21["recall_w"]),
+        f2(A2["precision"]), f2(B2["precision"]),
+        f2(A2["recall_w"]), f2(B2["recall_w"]),
+    ]
+)
+table(
+    [
+        "論点",
+        "適合率 1組目", "適合率 2組目", "再現率 1組目", "再現率 2組目",
+        "適合率 1組目", "適合率 2組目", "再現率 1組目", "再現率 2組目",
+    ],
+    rows,
+    "表7 1組目と2組目の判定による適合率と重みつき再現率（左4列が判定2と1、右4列が判定2のみを正例）",
+)
+```
+
+2組目の判定では、主な基準で両方の目安に届くのは `{python} n_both("b", "21")` 論点、もとの基準では `{python} n_both("b", "2")` 論点である。2組目の判定は、キーワードの扱いを決めるのには使っていない。
+
+## 「AI」を含む略語による誤った一致
+
+`{python} N["ai"]`のキーワードに「AI」を足したので、「AI」を含む別の略語にも一致する。除外語を足したあとも、それで除けない略語が残っている。
+
+数え方は次のとおりである。対象は、開催日が2016-01-01〜2026-10-31で、`excluded` が false の発言である（`diet_index` の分子と同じ）。本文を NFKC でそろえ、除外語を取り除いた本文がキーワードのどれかを含めば「一致」とする。一致した発言のうち、除外語を取り除いた本文に、単独の「AI」も「人工知能」も含まないものを「誤った一致」と数える。単独の「AI」とは、前後の文字が英字（A〜Z、a〜z）でない「AI」で、正規表現 `(?<![A-Za-z])AI(?![A-Za-z])` で判定する。「生成AI」の「AI」は、前が英字でないので単独に数える。
+
+この期間の一致は `{python} f"{AI['n_match']:,}"` 件で、そのうち誤った一致は `{python} f"{AI['n_false']:,}"` 件（`{python} pct(AI["share_false"])`）だった。割合は年によって大きく違う。
+
+```{python}
+#| output: asis
+table(
+    ["年", "一致", "誤った一致", "割合"],
+    [[r["year"], f'{int(r["n_match"]):,}', r["n_false"], pct(r["share_false"])] for r in AIY],
+    f"表8 {N['ai']}の論点の一致と、単独の「AI」も「人工知能」も含まない発言（2026年は10月まで）",
+)
+```
+
+除外語は全文のある期間（2023年11月以降）の発言から選んだので、それより前の年の略語を拾えていない。分析計画11節で、予備の結果を見たあとはキーワードを直さないと決めていたので、除外語は足していない。`{python} N["ai"]`は主分析に残し、これを測定の限界とする。2016年の`{python} N["ai"]`の系列は、およそ4件に1件が別の略語による一致である。古い年ほど系列が過大になり、その分だけ年をまたいだ増加は小さく見える方向に偏る。誤った一致の中身（どの略語が何件か）は、この集計では分けていない。
+
+## 埋め込みの副指標との一致
+
+`docs/embedding.md` で、ラベルができたあとに確かめると決めていた項目である。類似度が論点ごとの閾値（キーワードに一致した発言の類似度の中央値）以上の発言を「閾値以上」とし、本標本で重みつきの適合率と再現率を出した。類似度が欠測の発言は閾値未満とする。
+
+- 重みつき適合率 = Σ(閾値以上かつ正例の w_i) ÷ Σ(閾値以上の w_i)
+- 重みつき再現率 = Σ(閾値以上かつ正例の w_i) ÷ Σ(正例の w_i)
+
+重み w_i は表1と同じ本標本の抽出確率の逆数である。閾値以上の項目は、層Aの一部と層Bのすべてである。
+
+```{python}
+#| output: asis
+table(
+    ["論点", "閾値", "閾値以上（件）", "適合率（2と1）", "再現率（2と1）", "適合率（2のみ）", "再現率（2のみ）", "層Bの正例（2と1）", "層Bの正例（2のみ）"],
+    [
+        [
+            N[r["topic_id"]],
+            f3(r["threshold"]),
+            r["n_above"],
+            f2(r["precision_w_21"]),
+            f2(r["recall_w_21"]),
+            f2(r["precision_w_2"]),
+            f2(r["recall_w_2"]),
+            f'{r["B_positive_21"]}/{r["n_B"]}',
+            f'{r["B_positive_2"]}/{r["n_B"]}',
+        ]
+        for r in read("embedding_metrics.csv")
+    ],
+    "表9 埋め込みの閾値以上の発言の、重みつき適合率と再現率（本標本、1組目の判定）",
+)
+```
+
+層Bで正例が多かった論点は、キーワードの取りこぼしがある論点として見直しの候補にすると決めていた。主な基準で層Bの正例が半数以上だったのは、`{python} N["fufu_bessei"]`、`{python} N["foreign_workers"]`、`{python} N["ai"]`、`{python} N["nuclear_power"]`である。このうち`{python} N["ai"]`と`{python} N["nuclear_power"]`は、再現率が目安に届かずにキーワードを直した論点である。`{python} N["fufu_bessei"]`と`{python} N["foreign_workers"]`は、キーワードの再現率が目安に届いているので、直していない。層Bの比は10件から出しているので粗い。
+
+閾値以上の発言の重みつき適合率は、論点によって大きく違う。`{python} N["heavy_rain"]`や`{python} N["bullying"]`のように層Bの重みが大きく正例が少ない論点では低い。埋め込みを主指標の代わりにできる精度ではなく、副指標として取りこぼしの発見に使うという位置づけは変えない。
+
+## ラベルの安定性
+
+本標本から選んだ50件を、数日あけて同じ人がもう一度判定し、1回目との一致を見る計画である（`annotation/sampling.md`）。2回目の判定はまだ行っていないので、まだ結果はない。`labels_a.csv` に `round` が2の行が入れば、`python -m kokkai_agenda.validity` が2組目との一致と同じ方法でκと混同行列を出し、`summary.json` の `stability_a` に書く。
+
+```{python}
+#| output: asis
+st = S["stability_a"]
+if st["status"] == "no_round2":
+    print(f"2回目の判定: 0件（予定 {st['n_planned']} 件）。")
+else:
+    table(
+        ["項目", "値"],
+        [
+            ["2回目の判定", f"{st['n_round2']} 件（予定 {st['n_planned']} 件）"],
+            ["κ（3段階）", f2(st["kappa_3"])],
+            ["κ（2 対 1と0）", f2(st["kappa_2_vs_rest"])],
+            ["κ（2と1 対 0）", f2(st["kappa_21_vs_0"])],
+        ],
+    )
+```
+
+# 閲覧数
+
+閲覧数は「調べた」という行動の記録で、関心なのか不安なのかはわからない。ここで確かめるのは、その記録が出来事に反応しているか、記事の選び方に左右されないか、論点に固有の動きか、という点である。
+
+## Google Trends との連動
+
+分析計画7節は、論点ごとに Wikipedia の注目指標と Trends の指数の週次相関を出し、0.5に届かない論点を「連動しない論点」として一覧にすると決めている。どちらも対数をとり、ショック検出と同じ前処理をしたものを使う。
+
+この相関は、まだ計算していない。Trends の値には0の週があり、0を含む系列に対数をとる前処理（足す数、0の週を除くか）が決まっていないためである（`reports/trends_chain.md`）。Wikipedia の注目 A は閲覧数に1を足してから対数をとるが、Trends の指数は窓ごとに最大を100とする相対値で、つないだあとのスケールは論点によって数十倍違う。同じ「1を足す」でも、論点によって効き方が変わる。前処理を決めてから計算する。コードは `--trends-log-offset` で足す数を受け取り、`trends_correlation.csv` を書くようにしてある。
+
+前処理によらない事実として、Trends の系列のつながり方と、0の週の多さを表10に示す。分析期間（2016-01-04〜2026-08-24の週、556週）で、値のある週の数である。
+
+```{python}
+#| output: asis
+TS = read("trends_status.csv")
+table(
+    ["論点", "検索語", "つながった窓", "分析期間で値のある週", "うち0でない週", "0でない週の割合（全期間）"],
+    [
+        [
+            N[r["topic_id"]],
+            r["term"],
+            f'{r["n_attached"]}/3',
+            r["period_weeks_valued"],
+            r["period_weeks_nonzero"],
+            f2(r["nonzero_share"]),
+        ]
+        for r in TS
+        if r["linked"] != "True" or num(r["nonzero_share"]) < 0.8
+    ],
+    "表10 Trends の系列が途中までしかつながらないか、0でない週の割合が0.8未満の論点",
+)
+```
+
+4論点は3つの窓の一部しかつながらず、つながらなかった期間は欠測にしてある。`{python} N["imperial_succession"]`は、値のある週の大半が0である。これらの論点の相関は、前処理を決めたあとも、値のある週だけで出すことになり、ほかの論点と同じ重さでは読めない。
+
+## ショック上位30件のきっかけ
+
+主仕様のショック1,212件のうち、z の大きい順に30件について、その週に何があったかを調べた（`annotation/shock_triggers.csv`、分類の手順は `annotation/shock_triggers.md`）。分類は国会側の系列を見ずに行った。
+
+```{python}
+#| output: asis
+table(
+    ["分類", "件数"],
+    [[k, v] for k, v in ST["by_category"].items()],
+    "表11 ショック上位30件のきっかけ",
+)
+```
+
+`{python} ST["n"]` 件中 `{python} ST["n_explained"]` 件は、その週の具体的な出来事で説明できた。残る `{python} ST["by_category"]["不明"]` 件は、出来事を見つけられなかった。「国内の政策・政治の動き」と「不明」を除いた政治の外がきっかけのショックは `{python} ST["n_outside_politics"]` 件（`{python} ST["n_outside_politics_topics"]` 論点）である。分類は1人で行い、2人目による確認はしていない。上位30件は z の大きい順で、ふだんの閲覧数が安定した論点に偏っており、ショック全体を代表する標本ではない。
+
+## 記事を1本抜いたときのショックの集合
+
+論点の注目は、複数の記事名の閲覧数の合計から作る。記事を1本抜いて、主仕様（閾値3、基準8週、閲覧数に1を足す、記事名が加わった週から8週は検出しない）でショックを検出し直し、分析期間のショックの集合を比べた。抜いた記事名が合計に入る週が変わるので、検出しない週も記事名の組に合わせて作り直している。全記事名で作り直した集合は、保存してあるショックの表と週まで一致した（`{python} f"{LOO['n_shocks_recomputed']:,}"` 件）。
+
+比べ方は次のとおりである。全記事名での集合を F、1本抜いた集合を G として、Jaccard 係数 |F ∩ G| ÷ |F ∪ G| と、残った割合 |F ∩ G| ÷ |F| を出す。前後1週のずれを許した残った割合も出した。記事名が1本しかない `{python} LOO["n_topics_single_article"]` 論点は抜けないので比べていない。比べたのは `{python} LOO["n_topics"] - LOO["n_topics_single_article"]` 論点の `{python} LOO["n_drops"]` 通りの抜き方である。
+
+```{python}
+#| output: asis
+def qrow(label, n, q):
+    return [label, n, f2(q["min"]), f2(q["q25"]), f2(q["median"]), f2(q["q75"]), f2(q["max"])]
+
+table(
+    ["抜いた記事名", "通り", "最小", "25%", "中央", "75%", "最大"],
+    [
+        qrow("すべて（Jaccard）", LOO["n_drops"], LOO["jaccard"]),
+        qrow("すべて（残った割合）", LOO["n_drops"], LOO["retained"]),
+        qrow("閲覧の割合が0.5未満（Jaccard）", LOO["n_drops_share_lt_0_5"], LOO["jaccard_share_lt_0_5"]),
+        qrow("閲覧の割合が0.5未満（残った割合）", LOO["n_drops_share_lt_0_5"], LOO["retained_share_lt_0_5"]),
+        qrow("閲覧の割合が0.5以上（Jaccard）", LOO["n_drops_share_ge_0_5"], LOO["jaccard_share_ge_0_5"]),
+    ],
+    "表12 記事を1本抜いたときのショックの集合の変わり方（閲覧の割合は、分析期間に論点の合計に入った閲覧数のうち、その記事名の割合）",
+)
+```
+
+閲覧の大半を占める記事を抜けば、別の系列になるので集合が変わるのは当然である。問題は、閲覧の割合が半分に満たない記事を抜いたときでも、集合がかなり変わることである。その `{python} LOO["n_drops_share_lt_0_5"]` 通りで、Jaccard 係数の中央は `{python} f2(LOO["jaccard_share_lt_0_5"]["median"])`、もとのショックが残った割合の中央は `{python} f2(LOO["retained_share_lt_0_5"]["median"])` だった。ショックは、主な記事の山だけでなく、副の記事の動きにも左右されている。記事の選び方への頑健性は、仕様曲線（分析計画9節）の「記事の選び方」で推定値として確かめる。ここでは、ショックの週が記事の選び方で動くことを記録しておく。
+
+```{python}
+#| output: asis
+L = [r for r in read("leave_one_article_out.csv") if num(r["views_share"]) < 0.5]
+L.sort(key=lambda r: (num(r["jaccard"]), r["topic_id"]))
+table(
+    ["論点", "抜いた記事名", "閲覧の割合", "ショック（全部）", "ショック（抜いた後）", "共通", "Jaccard"],
+    [
+        [N[r["topic_id"]], r["article"], f2(r["views_share"]), r["n_full"], r["n_drop"], r["n_common"], f2(r["jaccard"])]
+        for r in L[:10]
+    ],
+    "表13 閲覧の割合が0.5未満の記事名を抜いて、集合が最も変わった10通り",
+)
+```
+
+## 無関係な論点どうしの注目の相関
+
+論点の注目が、論点に固有の動きを捉えているなら、無関係な論点どうしの相関は低いはずである。主仕様の A（閲覧数に1を足す）の週次系列について、分析期間で論点の組ごとにピアソンの相関を出した。両方に値のある週だけを使い、52週に満たない組は出さない。水準のほか、前の週との差の相関も出した。水準の相関は、長い期間の上がり下がりが似ているだけでも高くなるからである。「無関係」は、`config/topics.yaml` の分野（`field`）が違う組とした。この区切りは近い論点を分けてしまうこともある（`{python} N["climate_change"]`と`{python} N["renewable_energy"]`は分野が違う）。
+
+```{python}
+#| output: asis
+lab = {"different_field": "分野が違う組", "same_field": "分野が同じ組", "level": "水準", "diff": "前週との差"}
+table(
+    ["組", "系列", "組の数", "最小", "25%", "中央", "75%", "最大", "0.5以上の組"],
+    [
+        [lab[r["pairs"]], lab[r["kind"]], r["n_pairs"], f2(r["min"]), f2(r["q25"]), f2(r["median"]), f2(r["q75"]), f2(r["max"]), r["n_ge_0_5"]]
+        for r in CS
+    ],
+    "表14 論点の組ごとの注目の週次相関（分析期間、556週）",
+)
+```
+
+前週との差では、分野が違う組の相関の中央が `{python} f2(cs("different_field", "diff")["median"])` で、0.5以上は `{python} cs("different_field", "diff")["n_ge_0_5"]` 組だった。週ごとの動きは、おおむね論点に固有である。0.5以上だった組は次のとおりである。
+
+```{python}
+#| output: asis
+HI = [
+    r
+    for r in read("topic_pair_correlations.csv")
+    if r["same_field"] == "False" and num(r["corr_diff"]) is not None
+    and num(r["corr_diff"]) >= 0.5
+]
+HI.sort(key=lambda r: -num(r["corr_diff"]))
+table(
+    ["論点", "論点", "前週との差の相関", "水準の相関"],
+    [[N[r["topic_a"]], N[r["topic_b"]], f2(r["corr_diff"]), f2(r["corr_level"])] for r in HI],
+    "表15 分野が違う組で、前週との差の相関が0.5以上だった組",
+    ["l", "l", "r", "r"],
+)
+```
+
+内容が近い組もあるが、そうでない組がなぜ一緒に動くのか（学校の暦のような季節の動きを共有している可能性がある）は確かめていない。
+
+水準では、分野が違う組でも中央が `{python} f2(cs("different_field", "level")["median"])` で、`{python} cs("different_field", "level")["n_ge_0_5"]` 組が0.5以上だった。長い期間の傾向が似ている論点が多いことを示す。ショックは各論点の直前8週と比べて検出するので、この傾向は検出には直接は入らない。
+
+## 自動アクセスの比率
+
+確かめていない。閲覧数は利用者の種別 `user` だけを取得しており、自動アクセス（`automated`、`spider`）の系列が手元にないためである。比率を出すには新たな取得が要るので、今回は行っていない。
+
+## Trends の再取得のぶれ
+
+検証用の10論点について、Trends を別の日に書き出し直し、推計によるぶれの大きさを確かめる計画である（`docs/design.md` 2.3節）。取り直しはまだ行っていないので、まだ結果はない。取り直したファイルを、元と同じ名前（`{論点}_{開始}_{終了}.csv`）で `data/external/trends_recheck/` に置けば、`python -m kokkai_agenda.validity` が週ごとに元の書き出しと比べ、相関、差の絶対値の平均、差の合計の元の合計に対する比を `trends_recheck.csv` に書く。
+
+```{python}
+#| output: asis
+print(f"取り直しのファイル: {S['trends_recheck'].get('n_files', 0)} 件。")
+```
+
+# 再現の手順と、確かめていないこと
+
+集計は次のコマンドで作り直せる。`--data-dir` は `interim/` と `external/` を含むフォルダで、省略すると環境変数 `KA_DATA_DIR`、それもなければ `data` を使う。乱数は使っていない。`{python} N["ai"]`の集計は発言の本文（約220MB）を読むので、1分ほどかかる。
+
+```
+python -m kokkai_agenda.validity --data-dir data --out-dir reports/validity
+quarto render reports/validity.qmd
+```
+
+確かめていないことは次のとおりである。
+
+- Wikipedia と Trends の週次相関と、連動しない論点の一覧。Trends の値の対数の前処理が決まっていない。
+- ラベルの安定性（2回目の50件）と、Trends の再取得のぶれ。どちらもまだ行っていない。
+- 自動アクセスの比率の変化。データがない。
+- 人による2組目の判定。2組目は言語モデルの判定で、人どうしの一致はわからない。
+- 再現率の信頼区間。層Cの重みが大きく、層Cに正例がないので、意味のある区間を出せていない。
+- 検証していない45論点の精度。
+- `{python} N["ai"]` の論点の誤った一致の、略語ごとの内訳。
+- 前週との差で相関が高かった、分野の違う論点の組の理由。
