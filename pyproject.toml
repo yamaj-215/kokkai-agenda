@@ -40,6 +40,10 @@ src = ["src", "tests"]
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
 
+[tool.ruff.lint.per-file-ignores]
+# HTML の文章を書いた長い行がある。
+"src/kokkai_agenda/site.py" = ["E501"]
+
 [tool.ruff.format]
 quote-style = "double"
 

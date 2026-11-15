@@ -17,3 +17,4 @@ data/external/*
 !data/external/trends/
 !data/external/trends_recheck/
 .vscode/
+site/
