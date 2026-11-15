@@ -231,27 +231,65 @@ def parse_series(body: bytes, status: int, start: dt.date, end: dt.date) -> Seri
     return Series(status, start, end, views)
 
 
+def merge_series(parts: list[Series]) -> Series:
+    """取得期間の違う系列を1本にする。parts は取得した順に並べる。
+
+    重なる日は後に取得したほうの値を使う。期間がつながらない（間に取っていない日が
+    ある）ときは、その日を0にも欠測にもできないので止める。1つでも200があれば200、
+    すべて404なら404とする。
+    """
+    if not parts:
+        raise PageviewsDataError("系列が1つもない")
+    ordered = sorted(enumerate(parts), key=lambda x: (x[1].start, x[0]))
+    end = ordered[0][1].start - dt.timedelta(days=1)
+    for _, s in ordered:
+        if s.start > end + dt.timedelta(days=1):
+            raise PageviewsDataError(
+                f"取得期間がつながらない: {end + dt.timedelta(days=1)}〜"
+                f"{s.start - dt.timedelta(days=1)} がない"
+            )
+        end = max(end, s.end)
+    views: dict[dt.date, int] = {}
+    for s in parts:  # 取得した順。後のものが上書きする。
+        for d in calendar(s.start, s.end):
+            views.pop(d, None)
+        views.update(s.views)
+    status = 200 if any(s.status == 200 for s in parts) else parts[-1].status
+    return Series(status, ordered[0][1].start, end, dict(sorted(views.items())))
+
+
+def _record_series(raw_wiki_dir: Path, rec: dict[str, Any]) -> Series:
+    path = raw_wiki_dir / rec["path"]
+    if not path.is_file():
+        raise PageviewsDataError(f"応答ファイルがない: {path}")
+    cond = rec["condition"]
+    return parse_series(
+        path.read_bytes(),
+        rec["status"],
+        dt.date.fromisoformat(cond["start"]),
+        dt.date.fromisoformat(cond["end"]),
+    )
+
+
 def load_series(raw_wiki_dir: Path, articles: list[str]) -> dict[str, Series]:
+    """記事名ごとに、保存したすべての期間の応答をつないだ系列を返す。
+
+    毎日の更新（kokkai_agenda.daily）は、前回の最新日の翌日からの分だけを取るので、
+    1つの記事名に期間の違う応答が並ぶ。応答が1つだけなら、その応答そのものである。
+    """
     store = wikimedia.RawStore(raw_wiki_dir)
-    latest: dict[str, dict[str, Any]] = {}
+    recs: dict[str, list[dict[str, Any]]] = {}
     for rec in store.records.values():
         if rec.get("kind") == "per-article":
-            latest[rec["condition"]["article"].strip()] = rec
+            recs.setdefault(rec["condition"]["article"].strip(), []).append(rec)
     out: dict[str, Series] = {}
     for a in articles:
-        rec = latest.get(a)
-        if rec is None:
+        if a not in recs:
             raise PageviewsDataError(f"「{a}」の閲覧数が生データにない")
-        path = raw_wiki_dir / rec["path"]
-        if not path.is_file():
-            raise PageviewsDataError(f"「{a}」の応答ファイルがない: {path}")
-        cond = rec["condition"]
-        out[a] = parse_series(
-            path.read_bytes(),
-            rec["status"],
-            dt.date.fromisoformat(cond["start"]),
-            dt.date.fromisoformat(cond["end"]),
-        )
+        try:
+            out[a] = merge_series([_record_series(raw_wiki_dir, r) for r in recs[a]])
+        except PageviewsDataError as exc:
+            raise PageviewsDataError(f"「{a}」: {exc}") from exc
     return out
 
 
@@ -353,19 +391,17 @@ def build_pageviews(
     return report
 
 
-def _aggregate_table(raw_wiki: Path) -> pa.Table:
+def load_aggregate_merged(raw_wiki: Path) -> Series:
+    """日本語版全体の、保存したすべての期間の応答をつないだ系列。"""
     store = wikimedia.RawStore(raw_wiki)
     recs = [r for r in store.records.values() if r.get("kind") == "aggregate"]
     if not recs:
         raise PageviewsDataError("日本語版全体の閲覧数が生データにない")
-    rec = sorted(recs, key=lambda r: r["condition"]["start"])[-1]
-    cond = rec["condition"]
-    s = parse_series(
-        (raw_wiki / rec["path"]).read_bytes(),
-        rec["status"],
-        dt.date.fromisoformat(cond["start"]),
-        dt.date.fromisoformat(cond["end"]),
-    )
+    return merge_series([_record_series(raw_wiki, r) for r in recs])
+
+
+def _aggregate_table(raw_wiki: Path) -> pa.Table:
+    s = load_aggregate_merged(raw_wiki)
     days = calendar(s.start, s.end)
     # 全体の系列は、応答にない日が「閲覧0」ではなく「データなし」なので、0で埋めない。
     return pa.table(
