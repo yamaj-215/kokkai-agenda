@@ -66,6 +66,54 @@ def test_windows_are_fixed_on_first_run(tmp_path):
     assert te.load_windows(tmp_path, date(2026, 11, 20)) == first
 
 
+def test_windows_from_copies_original_windows(tmp_path):
+    orig, redo = tmp_path / "orig", tmp_path / "redo"
+    first = te.load_windows(orig, date(2026, 11, 12))
+    te.copy_windows(orig, redo)
+    # 取り直しを別の日に始めても、元と同じ期間になる。
+    assert te.load_windows(redo, date(2026, 11, 15)) == first
+    # 同じ中身なら、もう一度写しても止まらない。
+    te.copy_windows(orig, redo)
+
+
+def test_windows_from_refuses_to_overwrite_different_windows(tmp_path):
+    orig, redo = tmp_path / "orig", tmp_path / "redo"
+    te.load_windows(orig, date(2026, 11, 12))
+    te.load_windows(redo, date(2026, 11, 15))
+    before = (redo / te.WINDOWS_NAME).read_text(encoding="utf-8")
+    with pytest.raises(SystemExit, match="上書きせずに止める"):
+        te.copy_windows(orig, redo)
+    assert (redo / te.WINDOWS_NAME).read_text(encoding="utf-8") == before
+
+
+def test_windows_from_requires_source(tmp_path):
+    with pytest.raises(SystemExit, match="期間の区切りがない"):
+        te.copy_windows(tmp_path / "none", tmp_path / "redo")
+
+
+def test_main_with_windows_from_uses_original_windows(tmp_path, capsys):
+    orig, redo = tmp_path / "orig", tmp_path / "redo"
+    te.load_windows(orig, date(2026, 11, 12))
+    topics = write_topics(
+        tmp_path / "topics.yaml",
+        [{"id": "t1", "trends_term": "甲", "status": "approved", "validation": True}],
+    )
+    rc = te.main(
+        [
+            "--topics",
+            str(topics),
+            "--out-dir",
+            str(redo),
+            "--validation-only",
+            "--windows-from",
+            str(orig),
+            "--status",
+        ]
+    )
+    assert rc == 0
+    assert "2024-01-01〜2026-11-12" in capsys.readouterr().out
+
+
 def test_url_fixes_region_and_encodes_term():
     url = te.build_url("夫婦別姓", W)
     assert url.startswith("https://trends.google.com/trends/explore?")
