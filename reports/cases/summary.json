@@ -1,0 +1,135 @@
+{
+ "settings": {
+  "outcome": "y_per_1000",
+  "window": [
+   -8,
+   12
+  ],
+  "pre_meeting_weeks": 40,
+  "gap_h": [
+   1,
+   2,
+   3,
+   4
+  ],
+  "post_h": [
+   1,
+   12
+  ],
+  "bad_fit_rule": "pre_rmspe > pre_sd (ddof=0)",
+  "its_method": "ショック前の期間の Y の平均",
+  "placebo_stat": "post_rmspe / pre_rmspe",
+  "optimizer": "SLSQP, ftol 1e-15, maxiter 5000, 初期値は等しい重み",
+  "top_n": 30,
+  "n_cases": 2,
+  "shock_weeks": [
+   "2016-02-29",
+   "2026-06-01"
+  ]
+ },
+ "n_candidates_top": 30,
+ "n_candidates_eligible": 5,
+ "n_selected": 2,
+ "exhausted": false,
+ "replaced": [],
+ "cases": [
+  {
+   "case": 1,
+   "order": 1,
+   "topic_id": "nuclear_disarmament",
+   "topic_name": "核軍縮と核兵器禁止条約",
+   "week_start": "2016-10-24",
+   "z": 36.10667772,
+   "trigger_category": "海外の出来事",
+   "event": "核兵器を法的に禁止する条約の交渉を2017年から開始する決議案が圧倒的多数で採択",
+   "n_donors": 20,
+   "pre_start": "2016-01-04",
+   "converged": true,
+   "n_placebos": 20,
+   "rank_ratio": 4,
+   "p_ratio": 0.1904761905,
+   "rank_std_gap_1_4": 4,
+   "p_std_gap_1_4": 0.1904761905,
+   "n_placebos_converged": 19,
+   "donors_weight_ge_0_01": [
+    {
+     "donor_id": "counterstrike",
+     "weight": 0.8546967799
+    },
+    {
+     "donor_id": "abduction",
+     "weight": 0.1333686951
+    },
+    {
+     "donor_id": "hate_speech",
+     "weight": 0.01193452502
+    }
+   ],
+   "n_donors_weight_gt_0": 8,
+   "n_pre_weeks": 28,
+   "pre_rmspe": 1.711010154,
+   "pre_sd": 2.97655257,
+   "bad_fit": false,
+   "n_post_weeks": 8,
+   "post_rmspe": 3.850808485,
+   "ratio": 2.250605279,
+   "n_gap_weeks": 4,
+   "actual_1_4": 3.158028714,
+   "synthetic_1_4": 0.07629768739,
+   "gap_1_4": 3.081731027,
+   "std_gap_1_4": 1.801117907,
+   "its_pred": 1.532099408,
+   "its_gap_1_4": 1.625929306,
+   "its_post_rmspe": 3.88817359
+  },
+  {
+   "case": 2,
+   "order": 2,
+   "topic_id": "abduction",
+   "topic_name": "北朝鮮による拉致問題",
+   "week_start": "2017-02-13",
+   "z": 31.11281912,
+   "trigger_category": "海外の出来事",
+   "event": "金正男氏暗殺事件",
+   "n_donors": 26,
+   "pre_start": "2016-01-04",
+   "converged": true,
+   "n_placebos": 26,
+   "rank_ratio": 26,
+   "p_ratio": 0.962962963,
+   "rank_std_gap_1_4": 12,
+   "p_std_gap_1_4": 0.4444444444,
+   "n_placebos_converged": 26,
+   "donors_weight_ge_0_01": [
+    {
+     "donor_id": "heavy_rain",
+     "weight": 0.7083458274
+    },
+    {
+     "donor_id": "ai",
+     "weight": 0.2592419329
+    },
+    {
+     "donor_id": "consumption_tax",
+     "weight": 0.03241223961
+    }
+   ],
+   "n_donors_weight_gt_0": 11,
+   "n_pre_weeks": 40,
+   "pre_rmspe": 9.996747945,
+   "pre_sd": 12.04193654,
+   "bad_fit": false,
+   "n_post_weeks": 12,
+   "post_rmspe": 2.955442801,
+   "ratio": 0.295640424,
+   "n_gap_weeks": 4,
+   "actual_1_4": 3.190427476,
+   "synthetic_1_4": 3.468129738,
+   "gap_1_4": -0.2777022614,
+   "std_gap_1_4": -0.02777926011,
+   "its_pred": 6.936375355,
+   "its_gap_1_4": -3.745947879,
+   "its_post_rmspe": 4.983520619
+  }
+ ]
+}
