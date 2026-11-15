@@ -392,6 +392,7 @@ dependencies = [
     { name = "numpy" },
     { name = "pyarrow" },
     { name = "pyyaml" },
+    { name = "scipy" },
 ]
 
 [package.dev-dependencies]
@@ -413,6 +414,7 @@ requires-dist = [
     { name = "numpy", specifier = ">=2" },
     { name = "pyarrow", specifier = ">=26.0.1" },
     { name = "pyyaml", specifier = ">=6" },
+    { name = "scipy", specifier = ">=1.14" },
 ]
 
 [package.metadata.requires-dev]

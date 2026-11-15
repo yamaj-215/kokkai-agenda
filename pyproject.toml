@@ -10,6 +10,7 @@ dependencies = [
     "numpy>=2",
     "pyarrow>=26.0.1",
     "pyyaml>=6",
+    "scipy>=1.14",
 ]
 
 [dependency-groups]
