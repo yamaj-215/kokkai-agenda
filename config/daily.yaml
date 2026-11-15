@@ -1,0 +1,85 @@
+# 毎日の更新（python -m kokkai_agenda.daily）の設定。
+# 手順と記録の読み方は docs/operations.md にある。
+# 毎日の更新はこのファイルを読むだけで、書き換えない。
+
+paths:
+  data_dir: data            # raw と interim を置くデータのルート
+  ops_dir: data/ops         # 実行の記録（1実行1ファイル）。Git の管理外
+  site_dir: site            # ダッシュボードの出力先
+  topics: config/topics.yaml
+  preprocess: config/preprocess.yaml
+  shocks: config/shocks.yaml
+
+kokkai:
+  # 会議の一覧を取り直す期間（日）。この日数を含む月の初めから昨日までを取り直す。
+  # 根拠: 全文の掲載まで本会議で1〜2か月、委員会で3〜5週間かかる（docs/api_notes.md 8節）。
+  # 実測でも本会議の掲載が開催の78日後だった例がある（同10節）。2か月（最大62日）に余裕を足して90日とした。
+  refetch_days: 90
+
+wikimedia:
+  # 生データに系列がない記事名（論点に足された記事名）は、この日から取る。
+  first_day: 2016-01-01
+
+# 異常の条件。level は error（止まる）か warning（記録して進む）。
+# error でも、記録を確かめたうえで --accept <条件名> をつけて再実行すれば、その回だけ warning として進む。
+checks:
+  # APIの停止。再試行を使い切った（会議録の混雑19001・5xx・タイムアウト、Wikimedia の429・5xx・タイムアウト）。
+  # 再試行の回数と間隔は既存のクライアントのまま（会議録5回、Wikimedia 5回）。取れないデータで先へ進めないので error のみ。
+  api_unavailable:
+    level: error
+  # 入力誤り（HTTP 400 など）。送り直しても結果が変わらないので再試行せずに止める。error のみ。
+  request_rejected:
+    level: error
+  # 応答の形が想定と違う（件数の項目がない、配列の件数が合わない、取得の途中で総件数が変わった、items がない）。error のみ。
+  unexpected_response:
+    level: error
+  # 記事が存在しない（削除、または改名で転送も残っていない）。論点の定義を人が直す必要があるので止める。
+  article_missing:
+    level: error
+  # 現在の記事名とした先頭の記事名が転送になった。改名のしるし。論点の定義を人が直す必要があるので止める。
+  article_renamed:
+    level: error
+  # 転送元の転送先が前回と変わった、または転送先が論点の記事名の一覧にない。
+  redirect_changed:
+    level: error
+  # 曖昧さ回避ページになった。閲覧数は取れるので記録して進む。
+  disambiguation:
+    level: warning
+  # 直前の baseline_days 日の閲覧数の中央値が min_median 以上の記事で、新しく取った日がすべて0（または404）。
+  # 根拠: 2016〜2026-10の実データで、中央値20以上の記事×日432,692件のうち、閲覧数0の日は0件だった（中央値10以上では11件）。
+  # 0が出たら偶然ではなく、記事の削除・改名かデータの欠けとみなす。欠けを0として取り込まないよう止める。
+  article_zero_views:
+    level: error
+    baseline_days: 28
+    min_median: 20
+  # 日本語版全体の閲覧数の、直前 baseline_days 日の中央値に対する比。
+  # 根拠: 2016〜2026-10の3,929日で、この比は0.859〜1.331に収まった（0.1%点0.865、99.9%点1.311）。
+  # warning の幅はその外側に少し余裕をとった値。error の幅（半分、2倍）は、実データにない大きさとして決めた。根拠は弱い。
+  aggregate_views:
+    baseline_days: 28
+    warning_below: 0.8
+    warning_above: 1.4
+    error_below: 0.5
+    error_above: 2.0
+  # 新しく載った会議の発言数（会議録情報を除く）が min 未満か max を超える。
+  # 根拠: 2016〜2026-10の会議12,011件で、発言数は0〜777件、0件の会議は3件、99.9%点は634件だった。
+  # 実在する値でもあるので記録して進む。
+  meeting_speech_count:
+    level: warning
+    min: 1
+    max: 1000
+  # すでに取った月の会議の一覧と比べて、会議か発言の数が減った（会議録の修正・取り下げ）。
+  # 減ったら必ず warning。減った割合が error_share を超えたら error。
+  # 根拠: 掲載済みの会議録が取り下げられることは通常ない。5%は、取得の不具合と区別するための目安で、根拠は弱い。
+  kokkai_records_decreased:
+    error_share: 0.05
+  # Wikimedia の最新日（UTC）が今日（UTC）から何日遅れているか。通常は1日。
+  # 根拠: 日次の閲覧数は通常、翌日のうちに出る。この遅れの分布は確かめていないので、根拠は弱い。
+  wikimedia_stale:
+    warning_days: 3
+    error_days: 5
+  # 会議録の一覧にある最新の開催日が今日から何日前か。
+  # 根拠: 本会議の掲載に最大2か月ほどかかる（docs/api_notes.md 8節）。閉会中は会議が少なく、遅れても異常とは限らないので warning のみ。
+  kokkai_stale:
+    level: warning
+    warning_days: 60
