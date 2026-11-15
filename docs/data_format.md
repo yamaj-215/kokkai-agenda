@@ -643,6 +643,105 @@ Trends の週は日曜に始まる。このプロジェクトの週は月曜に�
 
 2回目は別の行に保存し、1回目の値は画面に出さない。あとまわしにした項目は、記録に残らない。
 
+## 分析用の固定パネル
+
+国会側の指標、注目、注目ショック、きっかけの分類、会期を、論点×週と論点×日の表に並べ、版を固定する（`docs/design.md` 7章）。コマンドは `python -m kokkai_agenda.panel build` で、出力は `data/frozen/` に書く。集計値だけの表なので、このフォルダは Git の管理下に置く。入力のフォルダは `--data-dir`（なければ環境変数 `KA_DATA_DIR`、既定は `data`）の下の `interim/` である。`python -m kokkai_agenda.panel check` は、固定したパネルをもとの表と照らし、下の確認の値を出し直す。
+
+2026-11-15に作った版は、週の表が30,580行（55論点×556週）、日の表が214,060行（55論点×3,892日）、ショックの表が41,995行である。期間は2016-01-04の週から2026-08-24の週まで（日では2016-01-04から2026-08-30まで）で、`config/shocks.yaml` の `period` から取る。日次の注目 A を除き、値はもとの表から写すだけで、計算し直さない。
+
+| ファイル | 内容 | 行の単位 | キー |
+|---|---|---|---|
+| `panel_v1.parquet` | 国会側、注目、ショック、会期 | 論点×週 | `topic_id`, `week_start` |
+| `panel_v1_daily.parquet` | 国会側、注目、会期 | 論点×日 | `topic_id`, `date` |
+| `panel_v1_shocks.parquet` | `attention_shocks.parquet` の分析期間の行（36設定すべて） | 設定×論点×週 | `spec`, `topic_id`, `week` |
+| `panel_v1.json` | 作り方の記録 | | |
+
+週と日の表は、論点を `config/topics.yaml` の順に、その中で日付の順に並べる。論点は status が approved の55件で、主分析から外した3論点（11節）も行を持ち、`main_analysis` で区別する。
+
+### 版の固定
+
+出力先に同じ名前の Parquet があり、新しく作ったバイト列と違うときは、何も書かずに止まる。違いは、行数、列、列ごとに値の違う行の数で表示する。上書きは `--force` をつけたときだけである。中身が同じなら、記録（`panel_v1.json`）も含めて何も書き換えない。同じ入力からは同じバイト列ができる。実データで2回作り、3つの Parquet が一致することを確かめた。
+
+`panel_v1.json` には、作った日、コードのコミット（`git rev-parse HEAD`）と、`src`・`config`・`annotation` に未コミットの変更があったか、分析期間、論点の数、主仕様の名前、入力の6つの表のファイルごとの SHA-256 と行数、設定ファイル（`config/topics.yaml`、`config/shocks.yaml`、`config/diet_sessions.csv`、`annotation/shock_triggers.csv`）の SHA-256（CSV は行数も）、出力ごとの行数と SHA-256、下の確認の値を書く。パスは相対パスで書く。
+
+### `panel_v1.parquet`
+
+| 列 | 型 | 意味 |
+|---|---|---|
+| `topic_id` | string | 論点の id |
+| `week_start` | date | 週の月曜 |
+| `field` | string | 論点の分野 |
+| `main_analysis` | bool | 主分析に入るか。設定ファイルで `main_analysis: false` の論点だけ false |
+| `validation` | bool | 検証用の10論点か |
+| `n_match` | int32 | 論点に一致した発言数（`diet_index_weekly` の `n_match`） |
+| `n_speeches_all` | int32 | 全発言数。会議録情報を除く（分析計画3.1節の分母） |
+| `y_per_1000` | float64 | Y。`n_match` ÷ `n_speeches_all` × 1,000。会議が1日もない週と、分母が0の週は null |
+| `n_meeting_days` | int32 | 会議のあった日数 |
+| `n_meetings` | int32 | 会議の数 |
+| `n_meetings_touched` | int32 | 論点に一致した発言のある会議の数 |
+| `n_chars_match` | int64 | 一致した発言の文字数の合計 |
+| `n_chars_substantive` | int64 | 実質的な発言の文字数の合計。全文より前は null |
+| `share_chars` | float64 | 文字数の割合（もとの表のまま。全文より前は null） |
+| `share_meetings` | float64 | 会議の割合（もとの表のまま） |
+| `attention` | float64 | A = log((V + 1) / T)。`attention_weekly` の `log_offset` が1の行 |
+| `views` | int64 | V |
+| `total_views` | int64 | T |
+| `n_articles` | int32 | 合計に入った記事名の数 |
+| `attention_missing_reason` | string | A が欠測の理由（もとの表の `missing_reason`） |
+| `shock_main` | bool | 主仕様（`t3_b8_o1_q8`）のショックの週か |
+| `shock_z` | float64 | ショックの z。ショックでない週は null |
+| `trigger_rank` | int32 | z の大きい順の順位。分類した上位30件だけ。ほかは null |
+| `trigger_category` | string | きっかけの分類（6分類）。上位30件のほかは null |
+| `trigger_outside_politics` | bool | 政治の外がきっかけか。「国内の政策・政治の動き」と「不明」は false（分析計画3.4節）。上位30件のほかは null |
+| `in_session` | bool | 週の月曜が会期に入っているか |
+| `session` | int32 | その会期の回次。閉会中は null |
+| `session_kind` | string | 常会、臨時会、特別会。閉会中は null |
+| `dissolution_gap` | bool | 週の月曜が、解散から次の召集までの期間に入っているか |
+
+Y の欠測は件数の列から決め、もとの表の `share_speeches_all` × 1,000 と一致することを確かめている。件数の列は欠測の週も0のままで、Y だけが null になる。
+
+上位30件の分類は `annotation/shock_triggers.csv` から読む。読む前に、表の30件の論点と週の並びが、`attention_shocks.parquet` から選び直した z の上位30件（`shock_triggers.top_shocks`）と一致することを確かめ、違えば止まる。
+
+### 会期の判定
+
+会期は `config/diet_sessions.csv` から決める。会期中は「召集日 ≦ 月曜 ≦ 終了日」とする（分析計画6節）。終了日が空の会期（第222回）は、召集日以降をすべて会期中とする。日の表では、その日について同じ判定をする。
+
+解散の期間は「解散の日 < 月曜 < 次の会期の召集日」とした。解散で終わった会期の終了日は解散の日で、6節の定義ではその日は会期中である。次の召集日も会期中である。両端を外すと、解散の期間は閉会中の週の一部になり、会期中と重ならない。設計資料5.5節は「解散から特別国会召集までの期間」とだけ書いており、端の扱いは決めていない。この選び方で値が変わるのは、召集日が月曜だった第215回の2024-11-11の週だけで、この週は会期中で、解散の期間には入れていない。解散の日が月曜だった会期はない。
+
+### `panel_v1_daily.parquet`
+
+| 列 | 型 | 意味 |
+|---|---|---|
+| `topic_id` | string | 論点の id |
+| `date` | date | 日付。国会側は開催日（日本時間）、閲覧数は協定世界時の日付のまま |
+| `week_start` | date | その日を含む週の月曜 |
+| `n_match` | int32 | 論点に一致した発言数（`diet_index_daily`） |
+| `n_speeches_all` | int32 | 全発言数（会議録情報を除く） |
+| `n_meetings` | int32 | 会議の数 |
+| `had_meeting` | bool | 会議があったか（`n_meetings` が1以上） |
+| `attention` | float64 | 日次の A = log((V + 1) / T) |
+| `views` | int64 | その日の V |
+| `total_views` | int64 | その日の T |
+| `n_articles` | int32 | 合計に入った記事名の数 |
+| `attention_missing_reason` | string | A が欠測の理由。値があれば null |
+| `in_session` | bool | その日が会期に入っているか |
+| `session` | int32 | その会期の回次。閉会中は null |
+
+日次の A は、閲覧数の表（`pageviews_daily.parquet`、`pageviews_aggregate_daily.parquet`）からここで作る。週と同じ規則を日に当て、その日に値のある記事名（初版の日以降）だけを合計に入れる。記事名が1つもない日は A を欠測（`no_article`）にする。初版の日以降で閲覧が0の日は0として合計に入る。計算は `attention.attention_value` を使い、週と同じ式である。
+
+日の表の値を週ごとに足すと、`n_match`、`n_speeches_all`、`n_meetings`、`total_views` は週の表と一致する（確かめた）。V は一致するとは限らない。週の表では、初版の日が週の途中にある記事名をその週の合計に入れないからである。
+
+### 確認の値（2026-11-15に作った版）
+
+確認したのは件数、欠測、値の範囲、もとの表との一致だけで、国会側と注目側の値は突き合わせていない。
+
+- 論点は55、主分析は52、検証用は10。週は556、日は3,892。
+- Y の欠測は論点ごとに161週（全論点で8,855行）。会議のない週が160週、会議はあったが分母が0の週が1週（2017-11-06の週）である。
+- A の欠測は919行で、理由はすべて `no_article`。論点では covid19 が211週、wildlife_damage が252週、treated_water が364週、counterstrike が92週で、ほかの51論点は0週。日次の A の欠測は6,428行。
+- 主仕様のショックは1,212件、主分析の52論点では1,145件。上位30件のうち政治の外がきっかけは15件で、主分析の論点では13件。
+- 月曜が会期中の週は556週のうち323週、解散の期間の週は17週（2017年に5週、2021年に4週、2024年に4週、2026年に4週）。会期中の日は3,892日のうち2,241日。
+- もとの表（`diet_index_weekly.parquet` と `attention_weekly.parquet` の `log_offset` が1の行）と、写した14列のすべてで値が一致した。
+
 ## 再現性
 
 生データの読み込みはファイルのパスの順、出力の行の順序はキーの順に固定している。乱数は使っていない。実データで発言の表と閲覧数の表を2回作り、ファイルのハッシュが一致することを確かめた。テストでも、作り物のデータを2回処理して同じバイト列になることを確かめている。国会側の指標の表も、実データで2回作ってファイルのハッシュが一致することと、テストで同じ入力から同じバイト列ができることを確かめた。
