@@ -40,6 +40,7 @@ import yaml
 from kokkai_agenda import attention as at
 from kokkai_agenda import diet_index as di
 from kokkai_agenda import trends_chain as tc
+from kokkai_agenda import trends_shocks as ts
 from kokkai_agenda import wikimedia
 
 DEFAULT_DATA = Path(os.environ.get("KA_DATA_DIR", "data"))
@@ -56,8 +57,9 @@ RECALL_TARGET = 0.60
 TRENDS_CORR_TARGET = 0.5
 # Trends の指数の対数のとり方（analysis_plan.md 11節、2026-11-15）。分析期間の
 # 最大をこの値にそろえ、この値を足して対数をとる。
-TRENDS_SCALE_MAX = 100.0
-TRENDS_LOG_OFFSET = 1.0
+TRENDS_SCALE_MAX = ts.TRENDS_SCALE_MAX
+TRENDS_LOG_OFFSET = ts.TRENDS_LOG_OFFSET
+trends_log = ts.trends_log  # G の計算は trends_shocks に1か所だけ置く
 Z95 = 1.959963984540054
 
 # 正例とする判定。主な基準は 2と1（analysis_plan.md 11節、2026-11-14）。
@@ -761,27 +763,6 @@ def trends_status(interim_dir: Path, cfg: at.Config) -> list[dict[str, Any]]:
         }
         for t in topics
     ]
-
-
-def trends_log(
-    values: Mapping[dt.date, float | None],
-) -> dict[dt.date, float] | None:
-    """G = log(TRENDS_SCALE_MAX × x ÷ max(x) + TRENDS_LOG_OFFSET)。
-
-    analysis_plan.md 11節（2026-11-15）の定義。values は分析期間の週だけを渡す。
-    欠測（None）の週は使わない。値のある週がすべて0（最大が0）か、値のある週が
-    なければ None（相関を定義しない）。
-    """
-    xs = {w: v for w, v in values.items() if v is not None}
-    if not xs:
-        return None
-    top = max(xs.values())
-    if top <= 0:
-        return None
-    return {
-        w: math.log(TRENDS_SCALE_MAX * v / top + TRENDS_LOG_OFFSET)
-        for w, v in xs.items()
-    }
 
 
 def deviations(
