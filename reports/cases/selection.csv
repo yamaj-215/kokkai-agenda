@@ -1,0 +1,6 @@
+order,topic_id,week_start,z,n_donors,n_pre_weeks,pre_start,pre_rmspe,pre_sd,converged,bad_fit,status,case
+1,nuclear_disarmament,2016-10-24,36.10667772,20,28,2016-01-04,1.711010154,2.97655257,true,false,selected,1
+2,abduction,2017-02-13,31.11281912,26,40,2016-01-04,9.996747945,12.04193654,true,false,selected,2
+3,nuclear_disarmament,2025-08-04,30.20804111,,,,,,,,not_reached,
+4,child_abuse,2018-06-04,27.13591498,,,,,,,,not_reached,
+5,cannabis,2018-06-18,25.05547036,,,,,,,,not_reached,
