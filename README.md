@@ -22,6 +22,8 @@ Wikipedia の閲覧数は、Wikimedia の [Pageviews API](https://doc.wikimedia.
 
 Google トレンドの値は、画面から書き出した CSV を `data/external/trends/` に置いている。書き出しの条件は `data/external/README.md` にある。データソース: Google トレンド（https://www.google.com/trends）。
 
+コード（`src/`、`tests/`、`Makefile`）は MIT ライセンスで公開する。条文は [LICENSE](LICENSE) にある。データと、データから作った表や図は MIT の対象に含めない。会議録から作ったものは PDL1.0、Wikipedia の閲覧数は Wikimedia の利用条件、Google トレンドの CSV は Google の利用規約に従う。
+
 ## 環境の作り方
 
 Python 3.12 と [uv](https://docs.astral.sh/uv/) を使う。

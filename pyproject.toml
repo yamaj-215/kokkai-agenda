@@ -3,6 +3,8 @@ name = "kokkai_agenda"
 version = "0.1.0"
 description = "国会会議録とWikipedia閲覧数から、社会の注目と国会の議題のずれを測る"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "httpx>=0.27",
