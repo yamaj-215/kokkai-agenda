@@ -3,7 +3,7 @@
   "a": {
    "round1_main": 300,
    "round1_reserve": 100,
-   "round2": 0,
+   "round2": 50,
    "unsure_round1_main": 0,
    "label_counts_main": {
     "0": 120,
@@ -37,9 +37,32 @@
   "kappa_21_vs_0": 0.8446327683615819
  },
  "stability_a": {
-  "status": "no_round2",
+  "status": "done",
   "n_planned": 50,
-  "n_round2": 0
+  "n_round2": 50,
+  "n_not_planned": 0,
+  "n": 50,
+  "agree_3": 0.9,
+  "kappa_3": 0.8292349726775957,
+  "kappa_2_vs_rest": 0.8799999999999999,
+  "kappa_21_vs_0": 0.8776508972267536,
+  "confusion": [
+   [
+    22,
+    0,
+    0
+   ],
+   [
+    2,
+    3,
+    1
+   ],
+   [
+    1,
+    1,
+    20
+   ]
+  ]
  },
  "ai_false_match": {
   "first": "2016-01-01",
