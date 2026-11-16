@@ -1272,6 +1272,7 @@ def run(
     (out_dir / "summary.json").write_text(
         json.dumps(summary, ensure_ascii=False, indent=1, default=_json_default) + "\n",
         encoding="utf-8",
+        newline="\n",
     )
     return summary
 
