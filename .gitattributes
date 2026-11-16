@@ -4,3 +4,8 @@ data/external/trends_recheck/* -text
 # 分析の報告は作り直した結果とバイト列で比べるので、改行を LF に固定する
 reports/report.md text eol=lf
 src/kokkai_agenda/report.tmpl text eol=lf
+# コードが書き出すテキストは LF に固定する。作り直した出力をコミット済みのものとバイトで比べるため
+reports/**/*.csv text eol=lf
+reports/**/*.json text eol=lf
+reports/**/*.md text eol=lf
+data/frozen/*.json text eol=lf
