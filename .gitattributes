@@ -1,3 +1,6 @@
 # 書き出したままのバイト列を保つ（export_log.csv のハッシュと合わせるため）
 data/external/trends/* -text
 data/external/trends_recheck/* -text
+# 分析の報告は作り直した結果とバイト列で比べるので、改行を LF に固定する
+reports/report.md text eol=lf
+src/kokkai_agenda/report.tmpl text eol=lf
