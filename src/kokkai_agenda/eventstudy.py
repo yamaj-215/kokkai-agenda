@@ -1273,10 +1273,10 @@ def run(
     _write_csv(diet_topic_rows, out_dir / "diet_shock_topics.csv")
     (out_dir / "summary.json").write_text(
         json.dumps(summary, ensure_ascii=False, indent=1, default=_json_default) + "\n",
-        encoding="utf-8",
+        encoding="utf-8", newline="\n",
     )
     (out_dir / "runtime.json").write_text(
-        json.dumps(timing, ensure_ascii=False, indent=1) + "\n", encoding="utf-8"
+        json.dumps(timing, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n"
     )
     if plot:
         plot_figures(coef_rows, est_rows, out_dir)

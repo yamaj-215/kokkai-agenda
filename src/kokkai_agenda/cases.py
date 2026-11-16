@@ -709,7 +709,7 @@ def run(
     }
     summary = _round(summary)
     (out_dir / "summary.json").write_text(
-        json.dumps(summary, ensure_ascii=False, indent=1) + "\n", encoding="utf-8"
+        json.dumps(summary, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n"
     )
     if plot:
         plot_cases(results, y, names, out_dir)
