@@ -68,7 +68,15 @@ python -m uv sync
 
 出力は `reports/` に上書きされる。乱数の種は固定してあり、計算時間を記録した `runtime.json` を除いて、同じパネルからは同じ結果になる。
 
-測定の妥当性の報告（`python -m kokkai_agenda.validity`）は、このやり方では作り直せない。発言の本文と、ラベル標本の鍵の表（`data/interim/` にあり、Git の管理外）が要る。ラベルの記録そのもの（`annotation/`）は入っているが、標本の層や抽出確率は鍵の表にしかない。頑健性のうち、Git 管理外の表を読む仕様も、公開のリポジトリだけでは推定できない。それらは `reports/robustness/summary.json` の `info.not_run` に載り、コミットしてある出力とは仕様の数が合わない。
+測定の妥当性の報告（`python -m kokkai_agenda.validity`）は、このやり方では作り直せない。発言の本文と、ラベル標本の鍵の表（`data/interim/` にあり、Git の管理外）が要る。ラベルの記録そのもの（`annotation/`）は入っているが、標本の層や抽出確率は鍵の表にしかない。
+
+頑健性（手順3）は、clone しただけで最後まで動く。ただし、74仕様のうち4仕様（埋め込みによる測定、初版の日を使う定義、Trends でショックを定義した版の2つ）は、Git 管理外の表（`data/interim/` の `embedding_matches.parquet`、`embedding_thresholds.parquet`、`speeches.parquet`、`pageviews_daily.parquet`、`pageviews_aggregate_daily.parquet`、`trends_shocks.parquet`）を読むため、推定されずに飛ばされる。作り直した出力は70仕様になり、コミットしてある74仕様の出力とは次のファイルが一致しない（2026-11-16に clone で確かめた）。
+
+- `reports/robustness/specs.csv`、`coefs.csv`、`summary.json`（仕様の数と、それに依存する集計）
+- `reports/robustness/spec_curve.png`、`spec_other_units.png`（仕様の数が違う）
+- `reports/robustness/runtime.json`（計算時間）
+
+飛ばされた仕様は `summary.json` の `info.not_run` に載る。偽の論点・偽の時点（`placebo.csv`、`placebo.png`）は、コミットしてあるものと一致する。74仕様の出力を作り直すには、生データの取り直しと前処理（次の節）が要る。
 
 ## 生データからの取り直し
 
