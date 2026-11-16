@@ -798,7 +798,9 @@ def write_frozen(
         os.replace(tmp, out_dir / name)
     m = make_manifest(data)
     (out_dir / MANIFEST_FILE).write_text(
-        json.dumps(m, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n"
+        json.dumps(m, ensure_ascii=False, indent=1) + "\n",
+        encoding="utf-8",
+        newline="\n",
     )
     return "written"
 

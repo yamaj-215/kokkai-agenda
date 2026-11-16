@@ -689,7 +689,8 @@ def run(panel_dir: Path, out_dir: Path, plot: bool = True, say=print) -> dict:
     summary["stage_a"] = stage_a(summary, g_rows)
     (out_dir / "summary.json").write_text(
         json.dumps(summary, ensure_ascii=False, indent=1, default=_json_default) + "\n",
-        encoding="utf-8", newline="\n",
+        encoding="utf-8",
+        newline="\n",
     )
     if plot:
         plot_figures(peak_rows, km_rows, samples, out_dir)
