@@ -105,6 +105,8 @@ setx KA_USER_AGENT "kokkai-agenda/0.1 (連絡先のURLかメールアドレス)"
 schtasks /Create /TN "kokkai-agenda daily" /SC DAILY /ST 07:00 /TR "cmd /c cd /d \"C:\path\to\kokkai-agenda\" && python -m uv run python -X utf8 -m kokkai_agenda.daily >> data\ops\task.log 2>&1"
 ```
 
+仮想環境（`.venv`）を有効にした端末で手で動かすときは、`python -m uv` が使えないので、`python -X utf8 -m kokkai_agenda.daily` とする。タスク スケジューラは仮想環境を有効にせずに動くので、上の登録のコマンドのままでよい。
+
 確かめるときは `schtasks /Run /TN "kokkai-agenda daily"`、外すときは `schtasks /Delete /TN "kokkai-agenda daily"` とする。7時は、日本時間で前日（UTC）の閲覧数がそろっている見込みの時刻として選んだ。そろう時刻は確かめていない。
 
 ## 報告の約束
