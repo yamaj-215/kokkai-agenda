@@ -245,7 +245,7 @@
 
 - id: foreign_workers
   name: 外国人労働者の受け入れ
-  field: 移民
+  field: 外国人・入管
   diet_keywords: [技能実習, 特定技能, 外国人労働者, 育成就労]
   diet_exclude: []
   wiki_articles: [技能実習制度, 特定技能, 外国人労働者, 育成就労制度]
@@ -256,7 +256,7 @@
 
 - id: refugees
   name: 難民認定と入管収容
-  field: 移民
+  field: 外国人・入管
   diet_keywords: [難民認定, 入管収容, 仮放免, 送還忌避]
   diet_exclude: []
   wiki_articles: [難民, 入国者収容所, 難民認定, 入国管理センター]
