@@ -10,6 +10,13 @@ paths:
   preprocess: config/preprocess.yaml
   shocks: config/shocks.yaml
 
+# サイトを GitHub Pages 用のブランチに送る（src/kokkai_agenda/publish.py）。
+# リポジトリを公開し、Pages の設定を済ませてから true にする。手順は docs/operations.md。
+publish:
+  enabled: false
+  remote: origin
+  branch: gh-pages
+
 kokkai:
   # 会議の一覧を取り直す期間（日）。この日数を含む月の初めから昨日までを取り直す。
   # 根拠: 全文の掲載まで本会議で1〜2か月、委員会で3〜5週間かかる（docs/api_notes.md 8節）。

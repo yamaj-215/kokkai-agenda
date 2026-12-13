@@ -6,6 +6,7 @@ httpx.MockTransport で返す。データはすべて一時フォルダに作る
 
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
 import hashlib
 import json
@@ -845,6 +846,52 @@ def test_failure_while_building_site_keeps_previous_site(env, monkeypatch):
     assert rec["stages"]["attention"]["status"] == "done_earlier"
     assert rec["stages"]["site"]["status"] == "done"
     assert "前の日のサイト" not in (site / "index.html").read_text(encoding="utf-8")
+
+
+def test_publish_is_skipped_unless_enabled(env, monkeypatch):
+    calls = []
+    monkeypatch.setattr(daily.publish_mod, "publish", lambda *a, **k: calls.append(1))
+    assert run(env) == daily.EXIT_OK
+    rec = last_record(env)
+    assert rec["stages"]["publish"]["status"] == "done"
+    assert rec["stages"]["publish"]["result"]["skipped"] is True
+    assert calls == []
+
+
+def test_publish_sends_site_when_enabled(env, monkeypatch):
+    e = env
+    e["settings"] = dataclasses.replace(
+        e["settings"], publish_enabled=True, publish_branch="pages-test"
+    )
+    calls = []
+
+    def fake(site_dir, **kw):
+        calls.append((Path(site_dir), kw))
+        return {"files": 1, "pushed": True}
+
+    monkeypatch.setattr(daily.publish_mod, "publish", fake)
+    assert run(e) == daily.EXIT_OK
+    assert len(calls) == 1
+    site_dir, kw = calls[0]
+    assert site_dir == e["settings"].site_dir
+    assert kw["branch"] == "pages-test"
+    assert kw["message"].startswith("サイトを更新（")
+
+
+def test_publish_failure_stops_and_keeps_new_site(env, monkeypatch):
+    e = env
+    e["settings"] = dataclasses.replace(e["settings"], publish_enabled=True)
+
+    def broken(*a, **k):
+        raise daily.publish_mod.PublishError("送れなかった")
+
+    monkeypatch.setattr(daily.publish_mod, "publish", broken)
+    assert run(e) == daily.EXIT_STOPPED
+    rec = last_record(e)
+    assert rec["stages"]["site"]["status"] == "done"
+    assert rec["stages"]["publish"]["status"] == "failed"
+    assert rec["stages"]["publish"]["condition"] == "stage_failed"
+    assert (e["settings"].site_dir / "index.html").exists()
 
 
 def test_record_is_one_file_per_run_with_times_and_counts(env):

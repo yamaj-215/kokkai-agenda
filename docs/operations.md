@@ -17,6 +17,7 @@
 | `diet_index` | 国会側の指標（`diet_index.build_index`） |
 | `attention` | 注目の指標とショック（`attention.build`） |
 | `site` | `site.new/` に書いてから `site/` と入れ替える |
+| `publish` | `site/` を GitHub Pages 用のブランチ（`gh-pages`）に送る。`config/daily.yaml` の `publish.enabled` が false なら何もしない |
 
 取得は既存のクライアントを使う。会議録は応答を受け取り終えてから3秒以上、Wikimedia は1秒以上あけ、直列で送る。再試行の回数と間隔も既存のままである。User-Agent は環境変数 `KA_USER_AGENT` から読み、未設定なら何も送らずに止まる。同時に2つ動かさないよう、実行中は `data/ops/daily.lock` を置く。
 
@@ -60,7 +61,7 @@ level が error の条件は止まり、warning は記録して進む。閾値�
 | `kokkai_records_decreased` | warning / error | 取った月の会議か発言の数が減った。減った割合が5%を超えたら error |
 | `wikimedia_stale` | warning / error | 閲覧数の最新日が UTC の今日から3日以上遅れたら warning、5日以上で error |
 | `kokkai_stale` | warning | 会議の一覧の最新の開催日が60日より前 |
-| `stage_failed` | error | 前処理・指標・サイトの段階が例外で止まった |
+| `stage_failed` | error | 前処理・指標・サイト・送る段階が例外で止まった |
 
 根拠が弱い閾値は、`articles_not_posted` の半分、`aggregate_views` の error の幅、`kokkai_records_decreased` の5%、`wikimedia_stale` の日数、`kokkai_stale` の60日である。`article_zero_views` と `aggregate_views` の warning の幅は、2016〜2026-10の実データの分布から決めた。
 
@@ -95,6 +96,21 @@ python -m kokkai_agenda.daily --accept aggregate_views
 ```
 
 日をまたいで止まったままのときは、新しい日の実行が前回の最新日から取り直すので、取りこぼしは出ない。古い日の仮置き場（`data/raw/*_daily/{日付}/`）は残るので、確かめたあとで消してよい。
+
+## サイトの公開（GitHub Pages）
+
+`python -m kokkai_agenda.publish` が、`site/` の中身を履歴のない1つのコミットにして、リモートの `gh-pages` ブランチを強制的に置き換える。ブランチには常に最新の1コミットしか残らない。サイトには直近90日の発言の抜粋が入るので、古い抜粋をブランチの履歴に残さないためである。ただし、置き換えた古いコミットは、GitHub 側でしばらく取り出せることがある。
+
+コミットの作者は、このリポジトリの `user.name` と `user.email` から取る。`user.email` が GitHub の非公開用アドレス（`@users.noreply.github.com`）でなければ、送らずに止める。
+
+始めるときの手順は次のとおり。
+
+1. リポジトリを公開にする。無料のプランでは、非公開のリポジトリで Pages を使えない。
+2. `python -m kokkai_agenda.publish` を1回動かし、`gh-pages` ブランチを作る。送らずに確かめるときは `--dry-run` をつける。
+3. GitHub の Settings → Pages で、Source を「Deploy from a branch」、ブランチを `gh-pages` の `/ (root)` にする。
+4. `config/daily.yaml` の `publish.enabled` を true にする。以後は毎日の更新の最後に送られる。
+
+送るのに失敗したときは、`publish` の段階が `stage_failed` で止まる。`site/` はその日の内容に書き換わっているので、原因を直してから同じ日にもう一度動かすと、送るところだけをやり直す。
 
 ## 毎朝動かす設定の例（Windows のタスク スケジューラ）
 
