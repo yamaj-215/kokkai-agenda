@@ -26,6 +26,8 @@ DIGIT_RULES: list[tuple[str, re.Pattern]] = [
     ("条件", re.compile(r"\{%.*?%\}")),
     ("コードの塊", re.compile(r"^```.*?^```", re.S | re.M)),
     ("コード", re.compile(r"`[^`\n]+`")),
+    ("数式の塊", re.compile(r"^\$\$.*?^\$\$", re.S | re.M)),
+    ("数式", re.compile(r"\$[^$\n]+\$")),
     ("リンクの行き先", re.compile(r"\]\([^)\s]+\)")),
     ("モデルの名前", re.compile(r"Claude Opus 5\.5")),
     ("日付", re.compile(r"(?:19|20)\d{2}-\d{2}-\d{2}")),
