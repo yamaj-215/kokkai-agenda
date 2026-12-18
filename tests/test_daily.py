@@ -284,6 +284,9 @@ def make_env(tmp_path: Path) -> dict:
         preprocess=cfg / "preprocess.yaml",
         shocks=cfg / "shocks.yaml",
     )
+    # 本物の設定で送る段階が入っていても、テストからは送らない。
+    # 送る段階を確かめるテストは、偽の publish に差し替えてから入れる。
+    settings = dataclasses.replace(settings, publish_enabled=False)
     e = {
         "root": tmp_path,
         "world": world,

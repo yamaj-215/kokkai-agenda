@@ -13,7 +13,7 @@ paths:
 # サイトを GitHub Pages 用のブランチに送る（src/kokkai_agenda/publish.py）。
 # リポジトリを公開し、Pages の設定を済ませてから true にする。手順は docs/operations.md。
 publish:
-  enabled: false
+  enabled: true
   remote: origin
   branch: gh-pages
 
