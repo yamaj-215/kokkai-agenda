@@ -2,6 +2,8 @@ name: CI
 
 on:
   push:
+    # gh-pages は書き出したサイトだけのブランチなので、テストを動かさない
+    branches-ignore: [gh-pages]
   pull_request:
 
 jobs:
