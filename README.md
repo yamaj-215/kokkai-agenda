@@ -117,7 +117,7 @@ python -m uv sync
 
 ## ダッシュボードと毎日の更新
 
-論点ごとに注目と国会での言及を並べて見る静的サイトを作る。効果の推定値は載せない。まだ公開しておらず、URL もない。
+論点ごとに注目と国会での言及を並べて見る静的サイトを作る。効果の推定値は載せない。https://yamaj-215.github.io/kokkai-agenda/ で公開している。毎日の更新のたびに作り直して送る。
 
 ```
 python -m uv run python -m kokkai_agenda.site
