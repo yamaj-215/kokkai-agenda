@@ -40,6 +40,7 @@ from kokkai_agenda import attention, kokkai, wikimedia
 from kokkai_agenda import diet_index as di
 from kokkai_agenda import preprocess_speech as ps
 from kokkai_agenda import preprocess_wiki as pw
+from kokkai_agenda import publish as publish_mod
 from kokkai_agenda import site as site_mod
 
 log = logging.getLogger("kokkai_agenda.daily")
@@ -53,6 +54,7 @@ STAGES = (
     "diet_index",
     "attention",
     "site",
+    "publish",
 )
 FETCH_STAGES = ("wikimedia", "kokkai")
 ERROR = "error"
@@ -103,6 +105,9 @@ class Settings:
     refetch_days: int
     wiki_first_day: dt.date
     checks: dict[str, dict[str, Any]]
+    publish_enabled: bool = False
+    publish_remote: str = publish_mod.DEFAULT_REMOTE
+    publish_branch: str = publish_mod.DEFAULT_BRANCH
 
     @property
     def raw(self) -> Path:
@@ -134,6 +139,9 @@ def load_settings(path: Path = DEFAULT_CONFIG, **overrides: Path | None) -> Sett
         if checks[name]["level"] != ERROR:
             raise ConfigError(f"checks.{name} は取れないデータの条件なので error のみ")
     first = (cfg.get("wikimedia") or {}).get("first_day", "2016-01-01")
+    pub = cfg.get("publish") or {}
+    if not isinstance(pub.get("enabled", False), bool):
+        raise ConfigError("publish.enabled は true か false にする")
     try:
         return Settings(
             data_dir=paths["data_dir"],
@@ -147,6 +155,9 @@ def load_settings(path: Path = DEFAULT_CONFIG, **overrides: Path | None) -> Sett
             if isinstance(first, dt.date)
             else dt.date.fromisoformat(str(first)),
             checks=checks,
+            publish_enabled=pub.get("enabled", False),
+            publish_remote=str(pub.get("remote", publish_mod.DEFAULT_REMOTE)),
+            publish_branch=str(pub.get("branch", publish_mod.DEFAULT_BRANCH)),
         )
     except KeyError as exc:
         raise ConfigError(f"設定に {exc} がない") from exc
@@ -1008,6 +1019,19 @@ def stage_site(run: Run) -> dict[str, Any]:
     return {"pages": pages, "out": s.site_dir.as_posix()}
 
 
+def stage_publish(run: Run) -> dict[str, Any]:
+    """書き出したサイトを Pages 用のブランチに送る。設定で切ってあれば何もしない。"""
+    s = run.settings
+    if not s.publish_enabled:
+        return {"skipped": True, "reason": "publish.enabled が false"}
+    return publish_mod.publish(
+        s.site_dir,
+        remote=s.publish_remote,
+        branch=s.publish_branch,
+        message=f"サイトを更新（{run.as_of.isoformat()}）",
+    )
+
+
 # ---------------------------------------------------------------- 実行
 
 
@@ -1095,6 +1119,7 @@ def run_daily(
         "diet_index": lambda: stage_diet_index(run),
         "attention": lambda: stage_attention(run),
         "site": lambda: stage_site(run),
+        "publish": lambda: stage_publish(run),
     }
     status, message, code = "success", None, EXIT_OK
     try:
