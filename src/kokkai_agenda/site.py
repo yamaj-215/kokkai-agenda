@@ -597,7 +597,7 @@ header.site { border-bottom: 1px solid var(--line); margin-bottom: 24px; }
 header.site .wrap { padding-bottom: 8px; padding-top: 12px; }
 header.site a.title { color: var(--fg); font-weight: 700; text-decoration: none; }
 nav ul { list-style: none; margin: 4px 0 0; padding: 0; display: flex; gap: 16px; }
-a { color: var(--link); }
+a { color: var(--link); overflow-wrap: anywhere; }
 h1 { font-size: 1.6rem; line-height: 1.4; margin: 0 0 12px; }
 h2 { font-size: 1.25rem; margin: 40px 0 8px; line-height: 1.5; }
 h3 { font-size: 1.05rem; margin: 24px 0 4px; }
