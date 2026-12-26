@@ -2,7 +2,7 @@
 
 毎朝 `python -m kokkai_agenda.daily`（または `make daily`）を1回動かす。新しいデータを取り、前処理と指標を作り直し、`site/` を書き直す。異常を見つけたらその段階で止まり、`site/` は前の日のまま残る。設定は `config/daily.yaml` にある。
 
-実際のAPIでは、2026-11-16と2026-11-17に1回ずつ通して動かし、どちらも成功した。警告とエラーはなく、再試行もなかった。かかった時間は約23分（1,375秒と1,380秒）で、そのうち約17分は会議録の取得である。会議の一覧は毎回、直近90日を含む期間を取り直すので、2日目も時間は変わらない（会議録へのアクセスは322〜323回、Wikimedia へは168回）。異常で止まる場合の動きは、作り物の応答（`tests/test_daily.py`）でしか確かめていない。
+実際のAPIでは、2026-11-16と2026-11-17に1回ずつ通して動かし、どちらも成功した。警告とエラーはなく、再試行もなかった。かかった時間は約23分（1,375秒と1,380秒）で、そのうち約17分は会議録の取得である。会議の一覧は毎回、直近90日を含む期間を取り直すので、2日目も時間は変わらない（会議録へのアクセスは322〜323回、Wikimedia へは168回）。2026-12-18には、記事の改名（「生成的人工知能」から「生成AI」）を `redirect_changed` で見つけて止まった。どちらの記事名も論点に入っていることを確かめ、`--accept redirect_changed` で続きを動かした。ほかの異常で止まる場合の動きは、作り物の応答（`tests/test_daily.py`）でしか確かめていない。
 
 ## 段階
 
@@ -114,7 +114,7 @@ python -m kokkai_agenda.daily --accept aggregate_views
 
 ## 毎朝動かす設定の例（Windows のタスク スケジューラ）
 
-登録はまだしていない。リポジトリの場所と連絡先は書き換える。`KA_USER_AGENT` は、タスクを動かすユーザーの環境変数に入れておく。
+2026-12-18に登録した。2026-12-23の朝は自動で始まり、最後まで通った。始まってすぐに止められた日もあり、原因は確かめていない。下は登録の例で、リポジトリの場所と連絡先は書き換える。`KA_USER_AGENT` は、タスクを動かすユーザーの環境変数に入れておく。
 
 ```
 setx KA_USER_AGENT "kokkai-agenda/0.1 (連絡先のURLかメールアドレス)"
@@ -123,7 +123,16 @@ schtasks /Create /TN "kokkai-agenda daily" /SC DAILY /ST 07:00 /TR "cmd /c cd /d
 
 仮想環境（`.venv`）を有効にした端末で手で動かすときは、`python -m uv` が使えないので、`python -X utf8 -m kokkai_agenda.daily` とする。タスク スケジューラは仮想環境を有効にせずに動くので、上の登録のコマンドのままでよい。
 
-確かめるときは `schtasks /Run /TN "kokkai-agenda daily"`、外すときは `schtasks /Delete /TN "kokkai-agenda daily"` とする。7時は、日本時間で前日（UTC）の閲覧数がそろっている見込みの時刻として選んだ。そろう時刻は確かめていない。
+確かめるときは `schtasks /Run /TN "kokkai-agenda daily"`、外すときは `schtasks /Delete /TN "kokkai-agenda daily"` とする。
+
+このコマンドで作ったタスクは、7時にパソコンが動いていないとその日は始まらず、電池で動いているときも始まらない。あとから始め、電池でも動かすには、PowerShell で次の設定を足す。
+
+```
+$s = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 3)
+Set-ScheduledTask -TaskName "kokkai-agenda daily" -Settings $s
+```
+
+7時は、日本時間で前日（UTC）の閲覧数がそろっている見込みの時刻として選んだ。そろう時刻は確かめていない。
 
 ## 報告の約束
 

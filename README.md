@@ -14,7 +14,7 @@
 
 国会会議録は、国立国会図書館の国会会議録検索システムの検索用 API から取った。
 
-出典：国会会議録検索システム（国立国会図書館）（https://kokkai.ndl.go.jp/ ）、PDL1.0（https://www.digital.go.jp/resources/open_data/public_data_license_v1.0 ）（2026年11月に利用）。このリポジトリの指標と図表は、筆者が会議録を加工して作成した。
+出典：国会会議録検索システム（国立国会図書館）（https://kokkai.ndl.go.jp/ ）、PDL1.0（https://www.digital.go.jp/resources/open_data/public_data_license_v1.0 ）（2026年11月から利用）。このリポジトリの指標と図表は、筆者が会議録を加工して作成した。
 
 発言の著作権は、国立国会図書館職員の発言を除き、発言者にある。そのためリポジトリには会議録の本文を置いていない。置いているのは集計値、発言ID、原文へのリンクである。ダッシュボードには、直近90日分に限り、1発言120字までの抜粋を載せる。
 
@@ -62,9 +62,10 @@ python -m uv sync
    python -m uv run python -m kokkai_agenda.cases
    ```
 
-5. 分析の報告。5つの報告の出力から `reports/report.md` を書く。
+5. 分析の報告。5つの報告の出力から `reports/report.md` を書く。報告は74仕様の出力を前提にしており、clone しただけの環境で手順3を動かしたあとは、仕様が足りずに止まる（理由は下に書く）。先に、コミットしてある頑健性の出力に戻す。
 
    ```
+   git checkout -- reports/robustness
    python -m uv run python -m kokkai_agenda.report
    ```
 
@@ -124,4 +125,4 @@ python -m uv run python -m kokkai_agenda.site
 python -m uv run python -m kokkai_agenda.daily
 ```
 
-前者は `site/` を書き出す。作り方は [docs/site.md](docs/site.md) にある。後者は毎日の更新で、取得、前処理、指標、サイトを順に回し、異常があればその段階で止まる。手順と異常の扱いは [docs/operations.md](docs/operations.md) にある。毎日の更新は、実際の API ではまだ動かしておらず、作り物の応答での試験だけを通している。
+前者は `site/` を書き出す。作り方は [docs/site.md](docs/site.md) にある。後者は毎日の更新で、取得、前処理、指標、サイトを順に回し、異常があればその段階で止まる。手順と異常の扱いは [docs/operations.md](docs/operations.md) にある。実際の API では2026-11-16から動かしている。2026-12-18には記事の改名を見つけて止まり、確かめてから続きを動かした。
