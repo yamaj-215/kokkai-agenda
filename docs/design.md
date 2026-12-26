@@ -201,10 +201,11 @@ Cの標本は小さくなる見込みで、不確実性が大きければ「Bま
 | 領域 | 使うもの |
 |---|---|
 | 言語・環境 | Python 3.12、uv |
-| 保存 | Parquet、DuckDB |
-| 形態素解析 | SudachiPy |
-| 推定 | pyfixest、pysyncon |
-| レポートとダッシュボード | Quarto、Plotly、GitHub Pages |
+| 保存 | Parquet（pyarrow） |
+| 推定 | NumPy と SciPy による自前の実装 |
+| 埋め込み | sentence-transformers |
+| 図 | matplotlib（レポート）、Python で直接書く SVG（ダッシュボード） |
+| レポートとダッシュボード | Markdown、Quarto、GitHub Pages |
 | テスト | pytest、ruff、GitHub Actions |
 
 毎朝、閲覧数の直近7日分と、会議録の直近90日分の新規掲載を取り込み、指標とダッシュボードを更新する。取得の失敗、応答の形式の変化、記事の改名、全体の閲覧数の急変などを検知したら、公開を止めて記録を残す。
